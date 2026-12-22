@@ -121,6 +121,11 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     }
     fun remove() = runLocal {
         if(Build.VERSION.SDK_INT>=30) {
+            if(!ensureMediaManagement(context))return@runLocal
+            if(Build.VERSION.SDK_INT>=31 && withContext(Dispatchers.IO){tryTrashDirectly(context,item)}) {
+                onDeleted();return@runLocal
+            }
+            if(!ensureMediaManagement(context))return@runLocal
             val request=if(item.trashed) MediaStore.createDeleteRequest(context.contentResolver,listOf(item.uri))
                         else MediaStore.createTrashRequest(context.contentResolver,listOf(item.uri),true)
             requestWrite(PendingWrite("delete",automatic=true),request.intentSender)
@@ -172,13 +177,16 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
             PhotoActionButton(Modifier,busy || pending!=null,R.drawable.photo_delete,"Eliminar",tint=idleIcon){
                 onMore(false)
-                remove()
+                if(ensureMediaManagement(context)) {
+                    if(Build.VERSION.SDK_INT>=31 || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
+                }
             }
             PhotoActionButton(Modifier,busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else idleIcon){onMore(!more)}
         }
     }
       }
-    if(dialog.isNotEmpty()) {
+    if(dialog=="delete") DeletePhotoConfirmation(1,item.trashed,{dialog=""},{dialog="";remove()})
+    else if(dialog.isNotEmpty()) {
         val title=when(dialog) {
             "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
             "trim"->"Recortar vídeo";"adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"

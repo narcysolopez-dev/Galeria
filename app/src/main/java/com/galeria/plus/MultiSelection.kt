@@ -54,6 +54,7 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
     var notice by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf(false) }
+    var directlyRemoved by remember { mutableStateOf(false) }
     var legacyQueue by remember { mutableStateOf<List<Medium>>(emptyList()) }
     var legacyAuthorized by remember { mutableStateOf<Uri?>(null) }
     var legacyRemoved by remember { mutableIntStateOf(0) }
@@ -80,7 +81,10 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
         if(legacyQueue.isNotEmpty()) {
             if(result.resultCode==Activity.RESULT_OK) legacyAuthorized=legacyQueue.first().uri
             else {legacyQueue=emptyList();busy=false;if(legacyRemoved>0)onChanged()}
-        } else if(result.resultCode==Activity.RESULT_OK) onChanged()
+        } else {
+            if(result.resultCode==Activity.RESULT_OK || directlyRemoved)onChanged()
+            directlyRemoved=false
+        }
     }
     // Android 10 necesita autorización recuperable por archivo ajeno.
     LaunchedEffect(legacyQueue,pending) {
@@ -108,13 +112,31 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
         if(locked || chosen.isEmpty())return
         if(Build.VERSION.SDK_INT>=30) {
             if(chosen.size>2000) {notice="Selecciona como máximo 2000 elementos por eliminación.";return}
-            try {
-                val uris=chosen.map{it.uri}
-                val request=if(chosen.all{it.trashed}) MediaStore.createDeleteRequest(context.contentResolver,uris)
-                else MediaStore.createTrashRequest(context.contentResolver,uris,true)
-                pending=true
-                resultLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
-            } catch(_:Exception){pending=false;notice="No se pudo solicitar la eliminación"}
+            work {
+                if(!ensureMediaManagement(context))return@work
+                if(chosen.any{it.trashed} && chosen.any{!it.trashed}) {
+                    notice="Selecciona elementos de la papelera o de la galería, no ambos.";return@work
+                }
+                val remaining=if(Build.VERSION.SDK_INT>=31) withContext(Dispatchers.IO) {
+                    chosen.filterNot{tryTrashDirectly(context,it)}
+                } else chosen
+                directlyRemoved=remaining.size<chosen.size
+                if(remaining.isEmpty()){directlyRemoved=false;onChanged();return@work}
+                if(!ensureMediaManagement(context)) {
+                    if(directlyRemoved){directlyRemoved=false;onChanged()}
+                    return@work
+                }
+                try {
+                    val uris=remaining.map{it.uri}
+                    val request=if(remaining.all{it.trashed}) MediaStore.createDeleteRequest(context.contentResolver,uris)
+                    else MediaStore.createTrashRequest(context.contentResolver,uris,true)
+                    pending=true
+                    resultLauncher.launch(IntentSenderRequest.Builder(request.intentSender).build())
+                } catch(_:Exception){
+                    pending=false
+                    if(directlyRemoved){directlyRemoved=false;onChanged()} else notice="No se pudo solicitar la eliminación"
+                }
+            }
         } else {
             busy=true;legacyRemoved=0;legacyAuthorized=null;legacyQueue=chosen
         }
@@ -148,11 +170,14 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
             SelectionAction(Modifier.weight(1f),R.drawable.selection_flower,"Creatividad",foreground,chosen.isNotEmpty()&&!locked) {dialog="create"}
             SelectionAction(Modifier.weight(1f),R.drawable.selection_album,"Añadir al álbum",foreground,chosen.isNotEmpty()&&!locked) {albumName="";dialog="album"}
             SelectionAction(Modifier.weight(1f),R.drawable.photo_delete,"Eliminar",foreground,chosen.isNotEmpty()&&!locked) {
-                remove()
+                if(ensureMediaManagement(context)) {
+                    if(Build.VERSION.SDK_INT>=31 || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
+                }
             }
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=selectionBlue)
     }
+    if(dialog=="delete") DeletePhotoConfirmation(chosen.size,chosen.all{it.trashed},{dialog=""},{dialog="";remove()})
     if(dialog=="album") {
         val safe=albumName.trim().isNotBlank() && albumName.trim() !in listOf(".","..") && albumName.none{it=='/'||it=='\\'||it.isISOControl()}
         AlertDialog(onDismissRequest={dialog=""},title={Text("Añadir al álbum")},text={

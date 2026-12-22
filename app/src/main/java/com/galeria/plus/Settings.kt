@@ -1,5 +1,9 @@
 package com.galeria.plus
 
+import android.os.Build
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -31,6 +35,13 @@ private val sectionGray = Color(0xFF8E8E93)
 @Composable fun SettingsScreen(settings:Preferences,back:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
+    val lifecycle=LocalLifecycleOwner.current
+    var manageMedia by remember { mutableStateOf(hasMediaManagement(context)) }
+    DisposableEffect(lifecycle) {
+        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_RESUME)manageMedia=hasMediaManagement(context)}
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
     var dialog by rememberSaveable { mutableStateOf("") }
     val dark=MaterialTheme.colorScheme.background==Color.Black
     val line=if(dark) Color(0xFF1F1F1F) else Color(0xFFE5E5E5)
@@ -53,6 +64,12 @@ private val sectionGray = Color(0xFF8E8E93)
             Rule(line)
             SwitchRow("Bucle todas las diapositivas",settings[Pref.loop]?:false,dark){set(Pref.loop,it)}
             Rule(line)
+            if(Build.VERSION.SDK_INT>=31) {
+                Heading("PERMISOS")
+                ChoiceRow("Eliminar sin confirmación del sistema",if(manageMedia)"Activado" else "Activar") { if(!openMediaManagement(context))android.widget.Toast.makeText(context,"No se pudo abrir el permiso de gestión multimedia",android.widget.Toast.LENGTH_LONG).show() }
+                Text("Galería te pedirá confirmar antes de mover elementos a la papelera.",color=sectionGray,fontSize=12.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp))
+                Rule(line)
+            }
             Heading("ENVIAR")
             SwitchRow("Convertir a HEIF antes de enviar",settings[Pref.heif]?:false,dark){set(Pref.heif,it)}
             Rule(line)

@@ -70,6 +70,9 @@ import java.io.File
     val activity=context as MainActivity
     val pager=rememberPagerState(initialPage=initial){items.size}
     var controls by remember { mutableStateOf(true) }
+    var isPlaying by remember { mutableStateOf(false) }
+    var scrubbing by remember { mutableStateOf(false) }
+    var lastInteractionTime by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var slideshow by remember { mutableStateOf(false) }
     var zoomed by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
@@ -90,9 +93,12 @@ import java.io.File
         activity.applySystemBars(dark=true,immersive=toLandscape)
     }
     fun toggleVideoControls() {more=false;controls=!controls}
+    fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
+    fun showVideoControls() {more=false;controls=true;resetVideoTimer()}
     fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else close() }
     fun shareSelected() {
         if(sharing) return
+        if(playback)showVideoControls()
         sharing=true
         scope.launch {
             try { shareItem(context,selected,settings[Pref.heif]==true) }
@@ -110,7 +116,13 @@ import java.io.File
         }
     }
     SideEffect { activity.applySystemBars(dark=true,immersive=landscape || (selected.video && !controls),navigationDark=selected.video || !controls || latestThemeDark) }
-    LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;controls=true;if(landscape) rotate(false) }
+    LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;controls=true;resetVideoTimer();if(landscape) rotate(false) }
+    LaunchedEffect(playback,isPlaying,controls,lastInteractionTime,scrubbing) {
+        if(playback && isPlaying && controls && !scrubbing) {
+            delay(3000L)
+            controls=false
+        }
+    }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {
             delay((settings[Pref.seconds] ?: 3)*1000L)
@@ -123,17 +135,21 @@ import java.io.File
             val item=items[index]
             if(item.video) {
                 if(playingUri==item.uri && pager.settledPage==index && !pager.isScrollInProgress) {
-                    VideoPlayer(item,controls,::toggleVideoControls,landscape,{rotate(!landscape)},startPosition=resumePosition,onPaused={ pos ->
-                        resumePosition=pos;playingUri=null;controls=true
+                    VideoPlayer(item,controls,::showVideoControls,landscape,{showVideoControls();rotate(!landscape)},startPosition=resumePosition,
+                    onInteraction=::resetVideoTimer,onPlayingChanged={ playing ->
+                        isPlaying=playing
+                        if(!playing)showVideoControls()
+                    },onScrubbingChanged={ active -> scrubbing=active;showVideoControls() },onPaused={ pos ->
+                        resumePosition=pos;playingUri=null;isPlaying=false;scrubbing=false;showVideoControls()
                         if(landscape) rotate(false)
                     },onEnded={
-                        playingUri=null;resumePosition=0L;controls=true
+                        playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;showVideoControls()
                         if(landscape) rotate(false)
                         if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
                     })
                 } else {
                     VideoPreview(item,loader,if(pager.currentPage==index)resumePosition else 0L,enabled=pager.settledPage==index && !pager.isScrollInProgress,onToggle=::toggleVideoControls,onPlay={
-                        slideshow=false;more=false;controls=true;playingUri=item.uri
+                        slideshow=false;isPlaying=false;scrubbing=false;showVideoControls();playingUri=item.uri
                     })
                 }
             } else ZoomPhoto(item,loader,{if(slideshow){slideshow=false;controls=true}else controls=!controls},{ if(pager.currentPage==index) zoomed=it })
@@ -192,7 +208,7 @@ import java.io.File
     }
 }
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,startPosition:Long,onPaused:(Long)->Unit,onEnded:()->Unit) {
+@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,startPosition:Long,onInteraction:()->Unit,onPlayingChanged:(Boolean)->Unit,onScrubbingChanged:(Boolean)->Unit,onPaused:(Long)->Unit,onEnded:()->Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
     val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));seekTo(startPosition.coerceAtLeast(0L));prepare();playWhenReady=true }}
@@ -204,6 +220,9 @@ import java.io.File
     val latestEnded by rememberUpdatedState(onEnded)
     val tapScope=rememberCoroutineScope()
     val latestToggle by rememberUpdatedState(toggle)
+    val latestInteraction by rememberUpdatedState(onInteraction)
+    val latestPlaying by rememberUpdatedState(onPlayingChanged)
+    val latestScrubbing by rememberUpdatedState(onScrubbingChanged)
     var tapCount by remember { mutableIntStateOf(0) }
     var tapSide by remember { mutableIntStateOf(0) }
     var lastTap by remember { mutableLongStateOf(0L) }
@@ -220,18 +239,21 @@ import java.io.File
     }
     DisposableEffect(player,lifecycle) {
         val listener=object:Player.Listener {
+            override fun onIsPlayingChanged(isPlaying:Boolean) { latestPlaying(isPlaying) }
             override fun onPlaybackStateChanged(playbackState:Int) { if(playbackState==Player.STATE_ENDED)latestEnded() }
             override fun onPlayerError(e:androidx.media3.common.PlaybackException){error=true}
         }
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP) player.pause()}
         player.addListener(listener);lifecycle.lifecycle.addObserver(observer)
-        onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release() }
+        latestPlaying(player.isPlaying)
+        onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release();latestPlaying(false);latestScrubbing(false) }
     }
     LaunchedEffect(player){while(true){if(!dragging)position=player.currentPosition.coerceAtLeast(0);duration=player.duration.takeIf{it>0}?:item.duration.coerceAtLeast(1);wantsPlayback=player.playWhenReady;delay(250)}}
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory={PlayerView(it).apply {useController=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
         Box(Modifier.fillMaxSize().pointerInput(player) {
             detectTapGestures(onTap={ point ->
+                latestInteraction()
                 val side=if(point.x < size.width/2f) -1 else 1
                 val now=SystemClock.uptimeMillis()
                 val rapid=side==tapSide && now-lastTap<=ViewConfiguration.getDoubleTapTimeout().toLong() && tapCount>0
@@ -247,7 +269,7 @@ import java.io.File
                 }
                 tapJob=tapScope.launch {
                     delay(ViewConfiguration.getDoubleTapTimeout().toLong())
-                    if(tapCount==1) latestToggle()
+                    latestToggle()
                     tapCount=0
                     delay(350)
                     overlaySeconds=0
@@ -261,13 +283,13 @@ import java.io.File
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
         AnimatedVisibility(visible=controls && !error,modifier=Modifier.align(Alignment.Center),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
             Row(horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={toggle();jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
-                IconButton(onClick={if(player.playWhenReady){player.pause();onPaused(player.currentPosition.coerceAtLeast(0L))} else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={toggle();if(player.playWhenReady){player.pause();onPaused(player.currentPosition.coerceAtLeast(0L))} else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
                 }
-                IconButton(onClick={jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={toggle();jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
             }
@@ -276,8 +298,8 @@ import java.io.File
           Column(Modifier.fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
             VideoSeekBar(
                 position=position,duration=duration,
-                onChange={ dragging=true; position=it },
-                onFinish={ target -> player.seekTo(target); position=target; dragging=false }
+                onChange={ dragging=true; position=it;latestScrubbing(true) },
+                onFinish={ target -> player.seekTo(target); position=target; dragging=false;latestScrubbing(false) }
             )
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White,fontSize=13.sp)
