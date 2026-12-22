@@ -74,11 +74,11 @@ class MainActivity : ComponentActivity() {
     fun updateViewerVisibility(active: Boolean) { viewerActive = active }
 
     @Suppress("DEPRECATION")
-    fun applySystemBars(dark: Boolean, immersive: Boolean = false) {
+    fun applySystemBars(dark: Boolean, immersive: Boolean = false, navigationDark: Boolean = dark) {
         val color = if(dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         if(Build.VERSION.SDK_INT < 35) {
             window.statusBarColor = color
-            window.navigationBarColor = color
+            window.navigationBarColor = if(navigationDark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         }
         if(Build.VERSION.SDK_INT >= 29) {
             window.isStatusBarContrastEnforced = false
@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         }
         WindowCompat.getInsetsController(window,window.decorView).apply {
             isAppearanceLightStatusBars = !dark
-            isAppearanceLightNavigationBars = !dark
+            isAppearanceLightNavigationBars = !navigationDark
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             if(immersive) hide(WindowInsetsCompat.Type.systemBars())
             else show(WindowInsetsCompat.Type.systemBars())

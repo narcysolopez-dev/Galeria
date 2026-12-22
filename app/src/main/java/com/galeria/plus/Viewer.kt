@@ -104,7 +104,7 @@ import java.io.File
             activity.applySystemBars(dark=latestThemeDark,immersive=false)
         }
     }
-    SideEffect { activity.applySystemBars(dark=true,immersive=landscape) }
+    SideEffect { activity.applySystemBars(dark=true,immersive=landscape,navigationDark=selected.video || !controls || latestThemeDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false; if(!selected.video && landscape) rotate(false) }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {

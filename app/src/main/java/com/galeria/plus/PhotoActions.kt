@@ -63,6 +63,23 @@ private suspend fun changeName(context:Context,item:Medium,name:String)=withCont
     check(resolver.update(item.uri,ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME,name) },null,null)>0) { "No se pudo renombrar" }
     resolver.query(item.uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else name } ?: name
 }
+internal fun hasMediaManagement(context:Context):Boolean =
+    Build.VERSION.SDK_INT>=31 && MediaStore.canManageMedia(context)
+
+private suspend fun trashDirectly(context:Context,item:Medium):Boolean = withContext(Dispatchers.IO) {
+    if(Build.VERSION.SDK_INT<30) return@withContext false
+    val resolver=context.contentResolver
+    try {
+        if(item.trashed) resolver.delete(item.uri,null,null)>0
+        else resolver.update(item.uri,ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_TRASHED,1)
+        },null,null)>0
+    } catch(_:SecurityException) {
+        // MANAGE_MEDIA no concede por sí mismo acceso directo de escritura.
+        false
+    }
+}
+
 private suspend fun deletePhoto(context:Context,item:Medium)=withContext(Dispatchers.IO) {
     check(context.contentResolver.delete(item.uri,null,null)>0) { "No se pudo eliminar" }
 }
@@ -83,6 +100,9 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingWrite?>(null) }
     val favored=item.uri.toString() in settings[Pref.favorites].orEmpty()
+    val dark=MaterialTheme.colorScheme.background==Color.Black
+    val barColor=if(dark)Color.Black else Color.White
+    val idleIcon=if(dark)photoIconGray else Color(0xFF535359)
     fun runLocal(action:suspend ()->Unit) {
         if(busy)return
         busy=true
@@ -115,8 +135,24 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             requestWrite(PendingWrite("rename",name),sender)
         }
     }
-    fun remove() = runLocal {
+    fun remove(ownConfirmation:Boolean) = runLocal {
         if(Build.VERSION.SDK_INT>=30) {
+            if(ownConfirmation) {
+                if(!hasMediaManagement(context)) {
+                    notice("El permiso de administración de medios cambió. Pulsa Eliminar de nuevo.")
+                    return@runLocal
+                }
+                if(trashDirectly(context,item)) {
+                    onDeleted()
+                    return@runLocal
+                }
+                // Para archivos ajenos se necesita la solicitud de MediaStore. Con
+                // MANAGE_MEDIA concedido, Android la resuelve sin confirmar de nuevo.
+                if(!hasMediaManagement(context)) {
+                    notice("El permiso de administración de medios cambió. Pulsa Eliminar de nuevo.")
+                    return@runLocal
+                }
+            }
             val request=if(item.trashed) MediaStore.createDeleteRequest(context.contentResolver,listOf(item.uri))
                         else MediaStore.createTrashRequest(context.contentResolver,listOf(item.uri),true)
             requestWrite(PendingWrite("delete",automatic=true),request.intentSender)
@@ -158,18 +194,21 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal=10.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically) {
-            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_share,"Compartir",action=share)
-            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_edit,"Editar"){openAction("Ajustar")}
-            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else photoIconGray) {
+        Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(56.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+            PhotoActionButton(Modifier,busy,R.drawable.photo_share,"Compartir",tint=idleIcon,action=share)
+            PhotoActionButton(Modifier,busy,R.drawable.photo_edit,"Editar",tint=idleIcon){openAction("Ajustar")}
+            PhotoActionButton(Modifier,busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else idleIcon) {
                 runLocal {context.prefs.edit { p -> val favorites=p[Pref.favorites].orEmpty();p[Pref.favorites]=if(item.uri.toString() in favorites) favorites-item.uri.toString() else favorites+item.uri.toString() }}
             }
-            PhotoActionButton(Modifier.weight(1f),busy || pending!=null,R.drawable.photo_delete,"Eliminar"){onMore(false);confirmDelete=true}
-            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else photoIconGray){onMore(!more)}
+            PhotoActionButton(Modifier,busy || pending!=null,R.drawable.photo_delete,"Eliminar",tint=idleIcon){
+                onMore(false)
+                if(Build.VERSION.SDK_INT<30 || hasMediaManagement(context)) confirmDelete=true else remove(ownConfirmation=false)
+            }
+            PhotoActionButton(Modifier,busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else idleIcon){onMore(!more)}
         }
     }
     if(confirmDelete) {
-        DeletePhotoConfirmation(onDismiss={confirmDelete=false},onConfirm={confirmDelete=false;remove()})
+        DeletePhotoConfirmation(onDismiss={confirmDelete=false},onConfirm={confirmDelete=false;remove(ownConfirmation=true)})
     }
     if(dialog.isNotEmpty()) {
         val title=when(dialog) {
