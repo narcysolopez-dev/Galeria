@@ -9,7 +9,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado.
 - Collage y clip MP4 de fotos, guardados localmente.
 - Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
-- Vídeos con fotograma inicial y reproducción solamente al pulsar Play; recorte como copia. Toque simple alterna las cortinas en vista previa; durante la reproducción muestra los controles, que se ocultan tras tres segundos sin interacción. Los toques progresivos conservan los saltos.
+- Vídeos con fotograma inicial y reproducción solamente al pulsar Play; recorte como copia. Toque simple alterna las cortinas tanto en vista previa como durante la reproducción; los controles también se ocultan tras tres segundos de reproducción sin interacción. Los toques progresivos conservan los saltos sin alternar la visibilidad.
 - Selección múltiple por pulsación prolongada en Fotos y dentro de álbumes: Todos/Reciente (últimos 30 días), selección por fecha, compartir, creatividad con fotos, copiar a un álbum y eliminar.
 - Visor de vídeos con rotación real, modo inmersivo, barra de progreso fina y salto de 10 segundos en cada dirección.
 - Gestos de vídeo acumulativos de 5 segundos por toque rápido después del primero; una sola acción de rotación abajo.
@@ -23,7 +23,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.1 (11), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.2 (12), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -32,9 +32,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.1.apk` en `v2.1`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.2.apk` en `v2.2`.
 
-La versión 2.1 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 2.2 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

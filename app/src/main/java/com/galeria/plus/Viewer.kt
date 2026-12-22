@@ -92,8 +92,8 @@ import java.io.File
         activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         activity.applySystemBars(dark=true,immersive=toLandscape)
     }
-    fun toggleVideoControls() {more=false;controls=!controls}
     fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
+    fun toggleVideoControls() {more=false;controls=!controls;resetVideoTimer()}
     fun showVideoControls() {more=false;controls=true;resetVideoTimer()}
     fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else close() }
     fun shareSelected() {
@@ -135,10 +135,11 @@ import java.io.File
             val item=items[index]
             if(item.video) {
                 if(playingUri==item.uri && pager.settledPage==index && !pager.isScrollInProgress) {
-                    VideoPlayer(item,controls,::showVideoControls,landscape,{showVideoControls();rotate(!landscape)},startPosition=resumePosition,
-                    onInteraction=::resetVideoTimer,onPlayingChanged={ playing ->
+                    VideoPlayer(item,controls,::toggleVideoControls,::showVideoControls,landscape,{showVideoControls();rotate(!landscape)},startPosition=resumePosition,
+                    onInteraction=::resetVideoTimer,onPlayingChanged={ playing,requested ->
                         isPlaying=playing
-                        if(!playing)showVideoControls()
+                        // Una espera de búfer tras un salto no debe cambiar la visibilidad.
+                        if(!requested)showVideoControls()
                     },onScrubbingChanged={ active -> scrubbing=active;showVideoControls() },onPaused={ pos ->
                         resumePosition=pos;playingUri=null;isPlaying=false;scrubbing=false;showVideoControls()
                         if(landscape) rotate(false)
@@ -208,7 +209,7 @@ import java.io.File
     }
 }
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,startPosition:Long,onInteraction:()->Unit,onPlayingChanged:(Boolean)->Unit,onScrubbingChanged:(Boolean)->Unit,onPaused:(Long)->Unit,onEnded:()->Unit) {
+@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,showControls:()->Unit,landscape:Boolean,rotate:()->Unit,startPosition:Long,onInteraction:()->Unit,onPlayingChanged:(Boolean,Boolean)->Unit,onScrubbingChanged:(Boolean)->Unit,onPaused:(Long)->Unit,onEnded:()->Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
     val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));seekTo(startPosition.coerceAtLeast(0L));prepare();playWhenReady=true }}
@@ -220,6 +221,7 @@ import java.io.File
     val latestEnded by rememberUpdatedState(onEnded)
     val tapScope=rememberCoroutineScope()
     val latestToggle by rememberUpdatedState(toggle)
+    val latestShow by rememberUpdatedState(showControls)
     val latestInteraction by rememberUpdatedState(onInteraction)
     val latestPlaying by rememberUpdatedState(onPlayingChanged)
     val latestScrubbing by rememberUpdatedState(onScrubbingChanged)
@@ -229,6 +231,10 @@ import java.io.File
     var sequenceTarget by remember { mutableLongStateOf(0L) }
     var overlaySeconds by remember { mutableIntStateOf(0) }
     var tapJob by remember { mutableStateOf<Job?>(null) }
+    fun interactWithControl() {
+        tapJob?.cancel();tapJob=null;tapCount=0;overlaySeconds=0
+        latestShow()
+    }
     fun jump(delta:Long,base:Long=player.currentPosition):Long {
         val total=player.duration.takeIf { it>0 } ?: duration.coerceAtLeast(1)
         val target=(base + delta).coerceIn(0L,total)
@@ -239,19 +245,21 @@ import java.io.File
     }
     DisposableEffect(player,lifecycle) {
         val listener=object:Player.Listener {
-            override fun onIsPlayingChanged(isPlaying:Boolean) { latestPlaying(isPlaying) }
+            override fun onIsPlayingChanged(isPlaying:Boolean) { latestPlaying(isPlaying,player.playWhenReady) }
+            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int) { latestPlaying(player.isPlaying,playWhenReady) }
             override fun onPlaybackStateChanged(playbackState:Int) { if(playbackState==Player.STATE_ENDED)latestEnded() }
-            override fun onPlayerError(e:androidx.media3.common.PlaybackException){error=true}
+            override fun onPlayerError(e:androidx.media3.common.PlaybackException){error=true;latestShow()}
         }
         val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP) player.pause()}
         player.addListener(listener);lifecycle.lifecycle.addObserver(observer)
-        latestPlaying(player.isPlaying)
-        onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release();latestPlaying(false);latestScrubbing(false) }
+        latestPlaying(player.isPlaying,player.playWhenReady)
+        onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release();latestPlaying(false,false);latestScrubbing(false) }
     }
     LaunchedEffect(player){while(true){if(!dragging)position=player.currentPosition.coerceAtLeast(0);duration=player.duration.takeIf{it>0}?:item.duration.coerceAtLeast(1);wantsPlayback=player.playWhenReady;delay(250)}}
     Box(Modifier.fillMaxSize()) {
-        AndroidView(factory={PlayerView(it).apply {useController=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
-        Box(Modifier.fillMaxSize().pointerInput(player) {
+        AndroidView(factory={PlayerView(it).apply {useController=false;isClickable=false;isLongClickable=false;isFocusable=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
+        // Capa de gestos por encima de PlayerView y por debajo de los botones.
+        Box(Modifier.matchParentSize().pointerInput(player) {
             detectTapGestures(onTap={ point ->
                 latestInteraction()
                 val side=if(point.x < size.width/2f) -1 else 1
@@ -269,7 +277,8 @@ import java.io.File
                 }
                 tapJob=tapScope.launch {
                     delay(ViewConfiguration.getDoubleTapTimeout().toLong())
-                    latestToggle()
+                    // Solo un toque aislado alterna las cortinas; una secuencia rápida solo busca.
+                    if(tapCount==1) latestToggle()
                     tapCount=0
                     delay(350)
                     overlaySeconds=0
@@ -283,13 +292,13 @@ import java.io.File
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
         AnimatedVisibility(visible=controls && !error,modifier=Modifier.align(Alignment.Center),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
             Row(horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(onClick={toggle();jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={interactWithControl();jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
-                IconButton(onClick={toggle();if(player.playWhenReady){player.pause();onPaused(player.currentPosition.coerceAtLeast(0L))} else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={interactWithControl();if(player.playWhenReady){player.pause();onPaused(player.currentPosition.coerceAtLeast(0L))} else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
                 }
-                IconButton(onClick={toggle();jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                IconButton(onClick={interactWithControl();jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
             }
@@ -298,13 +307,13 @@ import java.io.File
           Column(Modifier.fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
             VideoSeekBar(
                 position=position,duration=duration,
-                onChange={ dragging=true; position=it;latestScrubbing(true) },
-                onFinish={ target -> player.seekTo(target); position=target; dragging=false;latestScrubbing(false) }
+                onChange={ if(!dragging)interactWithControl();dragging=true;position=it;latestScrubbing(true) },
+                onFinish={ target -> interactWithControl();player.seekTo(target);position=target;dragging=false;latestScrubbing(false) }
             )
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White,fontSize=13.sp)
                 Spacer(Modifier.weight(1f))
-                IconButton(rotate){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
+                IconButton(onClick={interactWithControl();rotate()}){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
             }
           }
         }
