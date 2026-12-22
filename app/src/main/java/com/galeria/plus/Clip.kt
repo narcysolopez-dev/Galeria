@@ -1,4 +1,3 @@
-@file:OptIn(androidx.media3.common.util.UnstableApi::class)
 package com.galeria.plus
 
 import android.content.Context
@@ -13,6 +12,7 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+@androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 suspend fun createClip(context:Context,items:List<Medium>,seconds:Int) {
     val file=File(context.cacheDir,"clip_${System.currentTimeMillis()}.mp4")
     try {
