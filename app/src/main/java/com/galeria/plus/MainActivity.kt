@@ -16,6 +16,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -130,7 +133,39 @@ private fun permissions(): Array<String> = when {
     Build.VERSION.SDK_INT <= 28 -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE,Manifest.permission.WRITE_EXTERNAL_STORAGE)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
-private data class Album(val name: String,val media: List<Medium>,val video: Boolean=false)
+private data class Album(val name: String,val media: List<Medium>,val video: Boolean=false,val subtitle:String?=null)
+private data class AlbumReview(val name:String,val path:String,val media:List<Medium>,val reason:String) {
+    val key get() = "$name|$path|$reason"
+}
+private fun albumKey(name:String) = name.trim().lowercase(Locale.ROOT)
+private fun curatedAlbums(media:List<Medium>,custom:Set<String>):List<Album> {
+    val customNames=custom.map(::albumKey).toSet()
+    val available=media.filter { !it.camera && !it.screenshot && albumKey(it.bucket) !in customNames }
+    val groups=listOf(
+        Triple("Facebook_24",setOf("facebook_24"),null),
+        Triple("Pictures",setOf("pictures"),null),
+        Triple("Descargas",setOf("download","downloads","descargas"),null),
+        Triple("Otros álbumes",setOf("facebook"),"Facebook")
+    )
+    return groups.mapNotNull { (label,aliases,subtitle) ->
+        val contents=available.filter { albumKey(it.bucket) in aliases }
+        if(contents.isEmpty()) null else Album(label,contents,subtitle=subtitle)
+    }
+}
+private fun redundantAlbums(media:List<Medium>,custom:Set<String>):List<AlbumReview> {
+    val names=media.groupBy { albumKey(it.bucket) }
+    val results=mutableListOf<AlbumReview>()
+    for((_,contents) in names) {
+        val folders=contents.filter{it.albumRoute().isNotBlank()}.groupBy{it.albumRoute()}
+        if(folders.size>1) for((path,items) in folders) {
+            results+=AlbumReview(items.first().bucket,path,items,"Nombre repetido en otra ruta")
+        }
+    }
+    for(name in custom.sorted()) if(media.none{albumKey(it.bucket)==albumKey(name)}) {
+        results+=AlbumReview(name,"",emptyList(),"Álbum vacío")
+    }
+    return results.sortedWith(compareBy({albumKey(it.name)},{it.path}))
+}
 private data class Viewing(val items: List<Medium>,val index: Int)
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -163,6 +198,12 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     var dialog by remember { mutableStateOf<String?>(null) }
     var albumName by remember { mutableStateOf("") }
     var albumOpen by remember { mutableStateOf<Album?>(null) }
+    var organizer by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val trash by remember(allowed,refresh,organizer) {
+        if(allowed && organizer=="Elementos eliminados") mediaChanges(context).mapLatest { readMedia(context,trashed=true) }.catch { emit(emptyList()) }
+        else kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsState(initial=emptyList())
     var viewing by remember { mutableStateOf<Viewing?>(null) }
     var action by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<android.net.Uri>()) }
@@ -173,10 +214,11 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     val photos = if(camera) found.filter { it.camera } else found
     val cols = settings[Pref.columns] ?: 4
     val custom = settings[Pref.albums].orEmpty()
-    val groups = found.groupBy { it.bucket }
     val main = listOf(Album("Todas las fotos", found),Album("Cámara",found.filter { it.camera }),Album("Videos",found.filter { it.video },true),Album("Captura de pantalla y grabaciones",found.filter { it.screenshot }))
     val mine = custom.sorted().map { name -> Album(name,found.filter { it.bucket==name }) }
-    val more = groups.filter { (name,items) -> name !in custom && items.any { !it.camera && !it.screenshot } }.map { Album(it.key,it.value) }.sortedBy { it.name.lowercase(Locale.ROOT) }
+    val more=remember(found,custom){curatedAlbums(found,custom)}
+    val redundant=remember(all,custom){redundantAlbums(all,custom)}
+    val review=redundant.firstOrNull{it.key==reviewKey}
     val currentAlbum = albumOpen?.let { old -> (main+mine+more).firstOrNull{it.name==old.name} ?: old.copy(media=emptyList()) }
     fun <T> update(key: Preferences.Key<T>, value:T) { scope.launch { context.prefs.edit { it[key]=value } } }
     fun open(items: List<Medium>, item: Medium) { viewing=Viewing(items,items.indexOf(item).coerceAtLeast(0)) }
@@ -200,8 +242,8 @@ private data class Viewing(val items: List<Medium>,val index: Int)
             finally { busy=false }
         }
     }
-    BackHandler(viewing==null && (settingsOpen || albumOpen!=null || searching || action!=null)) {
-        when { action!=null -> { action=null; selected=emptySet() }; settingsOpen -> settingsOpen=false; albumOpen!=null -> albumOpen=null; else -> { searching=false; query="" } }
+    BackHandler(viewing==null && (settingsOpen || albumOpen!=null || organizer!=null || searching || action!=null)) {
+        when { action!=null -> { action=null; selected=emptySet() }; settingsOpen -> settingsOpen=false; albumOpen!=null -> albumOpen=null; reviewKey!=null -> reviewKey=null; organizer!=null -> organizer=null; else -> { searching=false; query="" } }
     }
     Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()) {
         if(viewing!=null) {
@@ -222,6 +264,44 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                         PhotoGrid(choices,cols,loader,selected=selected,selecting=true,onClick={item ->
                             if(!busy) { if(item.uri in selected) selected=selected-item.uri else if(selected.size < (if(action=="Collage") 9 else if(action=="Clip") 30 else Int.MAX_VALUE)) selected=selected+item.uri }
                         })
+                    } else if(organizer!=null) {
+                        val section=organizer!!
+                        TopAppBar(title={Text(review?.name ?: section,maxLines=1,overflow=TextOverflow.Ellipsis)},navigationIcon={IconButton({if(reviewKey!=null)reviewKey=null else organizer=null}){Icon(Icons.Default.ArrowBack,"Volver")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
+                        if(section=="Álbumes redundantes" && reviewKey==null) {
+                            if(redundant.isEmpty()) EmptyAlbumMessage("No hay álbumes redundantes")
+                            else LazyColumn(Modifier.fillMaxSize()) {
+                                items(redundant,key={it.key}) { entry ->
+                                    Column(Modifier.fillMaxWidth().clickable(enabled=entry.media.isNotEmpty()){reviewKey=entry.key}.padding(horizontal=20.dp,vertical=14.dp)) {
+                                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Folder,null,tint=blue,modifier=Modifier.size(28.dp))
+                                            Column(Modifier.weight(1f).padding(start=14.dp)) {
+                                                Text(entry.name,fontWeight=FontWeight.Medium,fontSize=16.sp)
+                                                if(entry.path.isNotBlank()) Text(entry.path,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+                                                Text("${entry.reason} · ${entry.media.size} elementos",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
+                                            }
+                                            if(entry.media.isNotEmpty()) Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xFF8E8E93))
+                                        }
+                                    }
+                                    HorizontalDivider(thickness=0.5.dp,color=albumDivider())
+                                }
+                            }
+                        } else {
+                            val filtered=remember(section,sorted,trash,review) {
+                                when(section) {
+                                    "Retrato" -> sorted.filter { it.isPortrait() }
+                                    "Selfies" -> sorted.filter { it.isSelfie() }
+                                    "Elementos eliminados" -> trash
+                                    else -> review?.media.orEmpty()
+                                }
+                            }
+                            val empty=when(section) {
+                                "Retrato" -> "No hay retratos"
+                                "Selfies" -> "No hay selfies"
+                                "Elementos eliminados" -> "No hay elementos eliminados"
+                                else -> "No hay elementos"
+                            }
+                            PhotoGrid(filtered,cols,loader,emptyMessage=empty,onClick={open(filtered,it)})
+                        }
                     } else if(currentAlbum!=null) {
                         TopAppBar(title={Text(currentAlbum.name,maxLines=1,overflow=TextOverflow.Ellipsis)},navigationIcon={IconButton({albumOpen=null}){Icon(Icons.Default.ArrowBack,"Volver")}},actions={if(currentAlbum.name in custom) IconButton({albumName=currentAlbum.name;startAction("Añadir al álbum")}){Icon(Icons.Default.Add,"Añadir elementos")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
                         PhotoGrid(currentAlbum.media,cols,loader,onClick={open(currentAlbum.media,it)})
@@ -270,6 +350,20 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                         items(mine) { AlbumCard(it,loader){albumOpen=it} }
                                         item(span={GridItemSpan(maxLineSpan)}) { Text("Más álbumes",fontWeight=FontWeight.SemiBold,fontSize=19.sp,modifier=Modifier.padding(top=12.dp)) }
                                         items(more) { AlbumCard(it,loader){albumOpen=it} }
+                                        item(span={GridItemSpan(maxLineSpan)}) {
+                                            Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp)) {
+                                                HorizontalDivider(thickness=0.5.dp,color=albumDivider())
+                                                AlbumSectionHeading("Tipos de media")
+                                                AlbumSectionRow("Retrato",Icons.Default.Person){organizer="Retrato"}
+                                                HorizontalDivider(thickness=0.5.dp,color=albumDivider())
+                                                AlbumSectionRow("Selfies",Icons.Default.Face){organizer="Selfies"}
+                                                HorizontalDivider(thickness=0.5.dp,color=albumDivider())
+                                                AlbumSectionHeading("Organizar fotos")
+                                                AlbumSectionRow("Elementos eliminados",Icons.Default.DeleteOutline){organizer="Elementos eliminados"}
+                                                HorizontalDivider(thickness=0.5.dp,color=albumDivider())
+                                                AlbumSectionRow("Álbumes redundantes",Icons.Default.Folder){organizer="Álbumes redundantes"}
+                                            }
+                                        }
                                     }
                                     FloatingActionButton({albumName="";dialog="Crear un álbum"},modifier=Modifier.align(Alignment.BottomEnd).padding(20.dp),shape=CircleShape,containerColor=blue,contentColor=Color.White){Icon(Icons.Default.Add,"Crear un álbum")}
                                 }
@@ -295,8 +389,8 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
-@Composable private fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,onClick:(Medium)->Unit) {
-    if(items.isEmpty()) Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){Text("No hay elementos",color=MaterialTheme.colorScheme.onSurfaceVariant)}
+@Composable private fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",onClick:(Medium)->Unit) {
+    if(items.isEmpty()) EmptyAlbumMessage(emptyMessage)
     else LazyVerticalGrid(GridCells.Fixed(cols),contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         items.groupBy { it.day }.forEach { (day,media) ->
             item(span={GridItemSpan(maxLineSpan)}) { Text(dayLabel(day),modifier=Modifier.padding(start=12.dp,top=14.dp,bottom=8.dp),fontWeight=FontWeight.SemiBold,fontSize=15.sp) }
@@ -322,6 +416,25 @@ private data class Viewing(val items: List<Medium>,val index: Int)
             if(album.video) Icon(Icons.Default.Videocam,null,tint=Color.White,modifier=Modifier.align(Alignment.BottomStart).padding(7.dp).background(Color.Black.copy(alpha=.6f),CircleShape).padding(4.dp))
         }
         Text(album.name,modifier=Modifier.padding(top=5.dp),maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Medium,fontSize=13.sp)
-        Text(album.media.size.toString(),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+        Text(album.subtitle ?: album.media.size.toString(),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
+    }
+}
+
+@Composable private fun albumDivider():Color = if(MaterialTheme.colorScheme.background==Color.Black)Color(0xFF1F1F1F) else Color(0xFFE5E5E5)
+@Composable private fun AlbumSectionHeading(title:String) {
+    Text(title,color=Color(0xFF8E8E93),fontWeight=FontWeight.Medium,fontSize=13.sp,modifier=Modifier.padding(top=22.dp,bottom=8.dp))
+}
+@Composable private fun AlbumSectionRow(title:String,icon:ImageVector,click:()->Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=62.dp).clickable(onClick=click).padding(vertical=10.dp),verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(blue.copy(alpha=.12f)),contentAlignment=Alignment.Center) {
+            Icon(icon,null,tint=blue,modifier=Modifier.size(23.dp))
+        }
+        Text(title,modifier=Modifier.weight(1f).padding(start=14.dp,end=8.dp),fontSize=16.sp,fontWeight=FontWeight.Medium)
+        Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xFF8E8E93),modifier=Modifier.size(22.dp))
+    }
+}
+@Composable private fun EmptyAlbumMessage(message:String) {
+    Box(Modifier.fillMaxSize().padding(24.dp),contentAlignment=Alignment.Center) {
+        Text(message,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=15.sp)
     }
 }

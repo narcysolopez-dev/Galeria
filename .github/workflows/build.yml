@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v1.2.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v1.2.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v1.3.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v1.3.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.2 >/dev/null 2>&1; then
-            gh release upload v1.2 Galeria-v1.2.apk --clobber
+          if gh release view v1.3 >/dev/null 2>&1; then
+            gh release upload v1.3 Galeria-v1.3.apk --clobber
           else
-            gh release create v1.2 Galeria-v1.2.apk --target "$GITHUB_SHA" --title "Galería 1.2" --notes "Icono adaptativo con zona segura, visor con rotación y barra fina, ajustes y tema automático corregidos."
+            gh release create v1.3 Galeria-v1.3.apk --target "$GITHUB_SHA" --title "Galería 1.3" --notes "Icono con margen del 23 %, avance y retroceso de 10 segundos y nuevas secciones de Álbumes."
           fi

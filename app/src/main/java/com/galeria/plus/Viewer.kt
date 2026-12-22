@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
 import androidx.datastore.preferences.core.Preferences
@@ -155,6 +156,13 @@ import java.io.File
     var error by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val latestEnded by rememberUpdatedState(onEnded)
+    fun jump(delta:Long) {
+        val total=player.duration.takeIf { it>0 } ?: duration.coerceAtLeast(1)
+        val target=(player.currentPosition + delta).coerceIn(0L,total)
+        player.seekTo(target)
+        position=target
+        dragging=false
+    }
     DisposableEffect(player,lifecycle) {
         val listener=object:Player.Listener {
             override fun onPlaybackStateChanged(playbackState:Int) { if(playbackState==Player.STATE_ENDED)latestEnded() }
@@ -169,6 +177,19 @@ import java.io.File
         AndroidView(factory={PlayerView(it).apply {useController=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
         Box(Modifier.fillMaxSize().clickable(onClick=toggle))
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
+        if(controls && !error) {
+            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
+                IconButton(onClick={jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                    Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color.White,modifier=Modifier.size(29.dp))
+                }
+                IconButton(onClick={if(player.isPlaying)player.pause() else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
+                    Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
+                }
+                IconButton(onClick={jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
+                    Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color.White,modifier=Modifier.size(29.dp))
+                }
+            }
+        }
         if(controls)Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
             VideoSeekBar(
                 position=position,duration=duration,
@@ -176,8 +197,7 @@ import java.io.File
                 onFinish={ target -> player.seekTo(target); position=target; dragging=false }
             )
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                IconButton({if(player.isPlaying)player.pause() else {if(player.playbackState==Player.STATE_ENDED)player.seekTo(0);player.play()}}){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pausar" else "Reproducir",tint=Color.White)}
-                Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White)
+                Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White,fontSize=13.sp)
                 Spacer(Modifier.weight(1f))
                 IconButton(rotate){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
             }

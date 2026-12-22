@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -40,10 +41,20 @@ object Pref {
     val columns = intPreferencesKey("columnas")
     val albums = stringSetPreferencesKey("albumes")
 }
-data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String) {
+data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "") {
     val day: LocalDate get() = Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault()).toLocalDate()
     val camera get() = path.contains("DCIM/Camera", true) || bucket.equals("Camera", true) || bucket.equals("Cámara", true)
     val screenshot get() = path.contains("Screenshot", true) || path.contains("Screenrecord", true) || bucket.contains("Captura", true)
+}
+private fun mediaWords(value:String):String = java.text.Normalizer.normalize(value.lowercase(Locale.ROOT),java.text.Normalizer.Form.NFD)
+    .replace(Regex("\\p{M}+"),"").replace(Regex("[^a-z0-9]+")," ").trim()
+private val portraitWords = Regex("(?:^| )(retrato|retratos|portrait|portraits|bokeh|depth)(?: |$)")
+private val selfieWords = Regex("(?:^| )(selfie|selfies|front camera|frontcam|front cam|camara frontal|camara delantera)(?: |$)")
+fun Medium.isPortrait():Boolean = !video && portraitWords.containsMatchIn(mediaWords("$bucket $path $name"))
+fun Medium.isSelfie():Boolean = !video && selfieWords.containsMatchIn(mediaWords("$bucket $path $name"))
+fun Medium.albumRoute():String {
+    val folder=if(Build.VERSION.SDK_INT >= 29) path.trimEnd('/', '\\') else File(path).parent.orEmpty()
+    return if(volume.isNotBlank() && volume!="external_primary") "$volume:/$folder" else folder
 }
 fun dayLabel(day: LocalDate): String = when(day) {
     LocalDate.now() -> "Hoy"
@@ -64,19 +75,25 @@ fun mediaChanges(context: Context): Flow<Unit> = callbackFlow {
     trySend(Unit)
     awaitClose { resolver.unregisterContentObserver(observer) }
 }
-suspend fun readMedia(context: Context): List<Medium> = withContext(Dispatchers.IO) {
+suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> = withContext(Dispatchers.IO) {
+    if(trashed && Build.VERSION.SDK_INT < 30) return@withContext emptyList()
     val result = mutableListOf<Medium>()
     for(video in listOf(false,true)) {
         val collection = if(video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val fields = mutableListOf("_id","_display_name","datetaken","date_added","bucket_display_name","width","height","mime_type",if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
         if(video) fields += "duration"
+        if(Build.VERSION.SDK_INT >= 29) fields += "volume_name"
         try {
-            context.contentResolver.query(collection,fields.toTypedArray(),null,null,null)?.use { c ->
+            val cursor = if(trashed && Build.VERSION.SDK_INT >= 30) {
+                val args=Bundle().apply { putInt(MediaStore.QUERY_ARG_MATCH_TRASHED,MediaStore.MATCH_ONLY) }
+                context.contentResolver.query(collection,fields.toTypedArray(),args,null)
+            } else context.contentResolver.query(collection,fields.toTypedArray(),null,null,null)
+            cursor?.use { c ->
                 fun str(key: String) = c.getString(c.getColumnIndexOrThrow(key)).orEmpty()
                 fun num(key: String) = c.getLong(c.getColumnIndexOrThrow(key))
                 while(c.moveToNext()) {
                     val path = str(if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
-                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"))
+                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "")
                 }
             }
         } catch(_: SecurityException) { /* acceso parcial o revocado */ }
