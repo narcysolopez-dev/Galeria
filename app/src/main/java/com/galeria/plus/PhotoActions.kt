@@ -20,7 +20,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -29,7 +29,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.annotation.DrawableRes
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +50,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 private val spanish=Locale("es")
+private val photoIconGray=Color(0xFFC8C8CC)
 fun photoDate(ms:Long):String {
     val d=Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     return "${d.dayOfMonth} de ${d.month.getDisplayName(TextStyle.FULL,spanish).replaceFirstChar { it.titlecase(spanish) }} de ${d.year}"
@@ -71,6 +76,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var dialog by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var rotation by remember { mutableIntStateOf(0) }
     var details by remember { mutableStateOf("") }
@@ -153,14 +159,17 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
         }
         Row(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal=10.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically) {
-            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.IosShare,"Compartir",action=share)
-            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.Edit,"Editar"){openAction("Ajustar")}
-            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.FavoriteBorder,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else Color.White) {
+            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_share,"Compartir",action=share)
+            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_edit,"Editar"){openAction("Ajustar")}
+            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else photoIconGray) {
                 runLocal {context.prefs.edit { p -> val favorites=p[Pref.favorites].orEmpty();p[Pref.favorites]=if(item.uri.toString() in favorites) favorites-item.uri.toString() else favorites+item.uri.toString() }}
             }
-            PhotoActionButton(Modifier.weight(1f),busy || pending!=null,Icons.Outlined.DeleteOutline,"Eliminar"){onMore(false);remove()}
-            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.MoreHoriz,"Más",if(more)Color(0xFF2979FF) else Color.White,ring=true){onMore(!more)}
+            PhotoActionButton(Modifier.weight(1f),busy || pending!=null,R.drawable.photo_delete,"Eliminar"){onMore(false);confirmDelete=true}
+            PhotoActionButton(Modifier.weight(1f),busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else photoIconGray){onMore(!more)}
         }
+    }
+    if(confirmDelete) {
+        DeletePhotoConfirmation(onDismiss={confirmDelete=false},onConfirm={confirmDelete=false;remove()})
     }
     if(dialog.isNotEmpty()) {
         val title=when(dialog) {
@@ -214,10 +223,50 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
 }
 
 @Composable
-private fun PhotoActionButton(modifier:Modifier,busy:Boolean,icon:ImageVector,label:String,tint:Color=Color.White,ring:Boolean=false,action:()->Unit) {
+private fun PhotoActionButton(modifier:Modifier,busy:Boolean,@DrawableRes icon:Int,label:String,tint:Color=photoIconGray,action:()->Unit) {
     Box(modifier,contentAlignment=Alignment.Center) {
         IconButton(enabled=!busy,onClick=action) {
-            Icon(icon,label,tint=tint,modifier=Modifier.size(22.dp).then(if(ring) Modifier.border(1.2.dp,tint,CircleShape).padding(2.dp) else Modifier))
+            Icon(painterResource(icon),label,tint=tint,modifier=Modifier.size(22.dp))
+        }
+    }
+}
+
+@Composable
+private fun DeletePhotoConfirmation(onDismiss:()->Unit,onConfirm:()->Unit) {
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Box(Modifier.fillMaxSize()) {
+            // La ventana Dialog añade el oscurecimiento nativo y conserva la navegación Atrás.
+            Box(Modifier.matchParentSize().clickable(
+                interactionSource=remember { MutableInteractionSource() },
+                indication=null,
+                onClick=onDismiss
+            ))
+            Surface(
+                modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(horizontal=22.dp,vertical=16.dp).widthIn(max=440.dp).fillMaxWidth(),
+                shape=RoundedCornerShape(28.dp),
+                color=Color(0xFF1E1E20),
+                contentColor=Color.White
+            ) {
+                Column(Modifier.padding(horizontal=22.dp,vertical=22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                    Text("Eliminar",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
+                    Spacer(Modifier.height(8.dp))
+                    Text("¿Eliminar 1 elemento?",color=Color(0xFFA0A0A5),fontSize=15.sp,textAlign=TextAlign.Center)
+                    Spacer(Modifier.height(24.dp))
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
+                        Button(onClick=onDismiss,modifier=Modifier.weight(1f).height(50.dp),
+                            shape=RoundedCornerShape(50),
+                            colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF343438),contentColor=Color(0xFFE5E5EA)),
+                            contentPadding=PaddingValues(horizontal=8.dp)
+                        ) { Text("Cancelar",fontSize=15.sp,fontWeight=FontWeight.Medium) }
+                        Button(onClick=onConfirm,modifier=Modifier.weight(1f).height(50.dp),
+                            shape=RoundedCornerShape(50),
+                            colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF0A74E6),contentColor=Color.White),
+                            contentPadding=PaddingValues(horizontal=8.dp)
+                        ) { Text("Eliminar",fontSize=15.sp,fontWeight=FontWeight.Medium) }
+                    }
+                }
+            }
         }
     }
 }

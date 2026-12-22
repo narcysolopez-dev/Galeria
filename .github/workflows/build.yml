@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v1.5.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v1.5.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v1.6.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v1.6.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.5 >/dev/null 2>&1; then
-            gh release upload v1.5 Galeria-v1.5.apk --clobber
+          if gh release view v1.6 >/dev/null 2>&1; then
+            gh release upload v1.6 Galeria-v1.6.apk --clobber
           else
-            gh release create v1.5 Galeria-v1.5.apk --target "$GITHUB_SHA" --title "Galería 1.5" --notes "Tipografía e iconos más ligeros, papelera sin doble confirmación y controles de salto de diez segundos más separados."
+            gh release create v1.6 Galeria-v1.6.apk --target "$GITHUB_SHA" --title "Galería 1.6" --notes "Iconos vectoriales ligeros y confirmación flotante inferior antes de eliminar una foto."
           fi
