@@ -47,8 +47,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.decode.VideoFrameDecoder
-import coil.request.ImageRequest
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
@@ -133,7 +134,9 @@ private fun permissions(): Array<String> = when {
     Build.VERSION.SDK_INT <= 28 -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE,Manifest.permission.WRITE_EXTERNAL_STORAGE)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
+@Immutable
 private data class Album(val name: String,val media: List<Medium>,val video: Boolean=false,val subtitle:String?=null)
+@Immutable
 private data class AlbumReview(val name:String,val path:String,val media:List<Medium>,val reason:String) {
     val key get() = "$name|$path|$reason"
 }
@@ -166,7 +169,10 @@ private fun redundantAlbums(media:List<Medium>,custom:Set<String>):List<AlbumRev
     }
     return results.sortedWith(compareBy({albumKey(it.name)},{it.path}))
 }
+@Immutable
 private data class Viewing(val items: List<Medium>,val index: Int)
+@Immutable
+private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List<Album> = emptyList(),val more:List<Album> = emptyList())
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Composable private fun Gallery(settings: Preferences) {
@@ -187,8 +193,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         if(allowed) mediaChanges(context).mapLatest { readMedia(context) }.catch { emit(emptyList()) }
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial=emptyList())
-    val loader = remember { ImageLoader.Builder(context.applicationContext).components { add(VideoFrameDecoder.Factory()) }.build() }
-    DisposableEffect(loader) { onDispose { loader.shutdown() } }
+    val loader = remember(context.applicationContext) { GalleryImages.get(context) }
     val pages = rememberPagerState { 2 }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -211,17 +216,43 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     var selected by remember { mutableStateOf(setOf<android.net.Uri>()) }
     var busy by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    val sorted = if(settings[Pref.order] != false) all else all.reversed()
-    val found = sorted.filter { it.name.contains(query,true) || dayLabel(it.day).contains(query,true) || it.day.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")).contains(query,true) }
-    val photos = if(camera) found.filter { it.camera } else found
+    val order=settings[Pref.order]!=false
+    val sorted by produceState(emptyList<Medium>(),all,order) {
+        value=withContext(Dispatchers.IO){if(order)all else all.asReversed()}
+    }
+    val found by produceState(emptyList<Medium>(),sorted,query) {
+        value=withContext(Dispatchers.IO) {
+            if(query.isBlank())sorted else {
+                val format=DateTimeFormatter.ofPattern("dd/MM/yyyy")
+                sorted.filter { it.name.contains(query,true) || dayLabel(it.day).contains(query,true) || it.day.format(format).contains(query,true) }
+            }
+        }
+    }
+    val photoSet by produceState(emptyList<Medium>() to 0,found,camera) {
+        value=withContext(Dispatchers.IO){
+            val filtered=if(camera)found.filter{it.camera} else found
+            filtered to filtered.count{!it.video}
+        }
+    }
+    val (photos,photoCount)=photoSet
     val cols = settings[Pref.columns] ?: 4
     val custom = settings[Pref.albums].orEmpty()
-    val main = listOf(Album("Todas las fotos", found),Album("Cámara",found.filter { it.camera }),Album("Videos",found.filter { it.video },true),Album("Captura de pantalla y grabaciones",found.filter { it.screenshot }))
-    val mine = custom.sorted().map { name -> Album(name,found.filter { it.bucket==name }) }
-    val more=remember(found,custom){curatedAlbums(found,custom)}
-    val redundant=remember(all,custom){redundantAlbums(all,custom)}
-    val review=redundant.firstOrNull{it.key==reviewKey}
-    val currentAlbum = albumOpen?.let { old -> (main+mine+more).firstOrNull{it.name==old.name} ?: old.copy(media=emptyList()) }
+    val catalog by produceState(AlbumCatalog(),found,custom) {
+        value=withContext(Dispatchers.IO) {
+            val buckets=found.groupBy{it.bucket}
+            AlbumCatalog(
+                listOf(Album("Todas las fotos",found),Album("Cámara",found.filter{it.camera}),Album("Videos",found.filter{it.video},true),Album("Captura de pantalla y grabaciones",found.filter{it.screenshot})),
+                custom.sorted().map{name->Album(name,buckets[name].orEmpty())},
+                curatedAlbums(found,custom)
+            )
+        }
+    }
+    val main=catalog.main
+    val mine=catalog.mine
+    val more=catalog.more
+    val redundant by produceState(emptyList<AlbumReview>(),all,custom) { value=withContext(Dispatchers.IO){redundantAlbums(all,custom)} }
+    val review=remember(redundant,reviewKey){redundant.firstOrNull{it.key==reviewKey}}
+    val currentAlbum = remember(albumOpen,catalog) { albumOpen?.let { old -> (main+mine+more).firstOrNull{it.name==old.name} ?: old.copy(media=emptyList()) } }
     fun <T> update(key: Preferences.Key<T>, value:T) { scope.launch { context.prefs.edit { it[key]=value } } }
     fun open(items: List<Medium>, item: Medium) { viewing=Viewing(items,items.indexOf(item).coerceAtLeast(0)) }
     fun openMulti(items:List<Medium>,item:Medium) { multiInitial=item.uri;multiSource=items.distinctBy{it.uri} }
@@ -249,10 +280,10 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         when { action!=null -> { action=null; selected=emptySet() }; settingsOpen -> settingsOpen=false; albumOpen!=null -> albumOpen=null; reviewKey!=null -> reviewKey=null; organizer!=null -> organizer=null; else -> { searching=false; query="" } }
     }
     Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()) {
-        if(viewing!=null) {
-            val v=viewing!!
-            Viewer(v.items,v.index,settings,loader) { viewing=null }
-        } else if(multiSource!=null) {
+        Box(Modifier.fillMaxSize()) {
+        // Mantener la cuadrícula compuesta detrás del visor conserva su scroll.
+        Box(Modifier.fillMaxSize().then(if(viewing!=null)Modifier.clearAndSetSemantics{} else Modifier)) {
+        if(multiSource!=null) {
             MultiSelectionScreen(multiSource.orEmpty(),multiInitial,cols,loader,settings,onClose={multiSource=null;multiInitial=null},onChanged={multiSource=null;multiInitial=null;refresh++})
         } else if(settingsOpen) {
             SettingsScreen(settings,{settingsOpen=false})
@@ -265,7 +296,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                             selected=best.take(if(action=="Collage")9 else 30).map{it.uri}.toSet()
                         },enabled=!busy){Icon(Icons.Default.AutoAwesome,"Seleccionar mejores fotos")}
                         TextButton(::saveSelection,enabled=selected.isNotEmpty()&&!busy&&(action!="Collage"||selected.size>=2)){Text("Guardar")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
-                        val choices=if(action=="Collage"||action=="Clip") sorted.filter { !it.video } else sorted
+                        val choices by produceState(emptyList<Medium>(),action,sorted) { value=withContext(Dispatchers.IO){if(action=="Collage"||action=="Clip") sorted.filter{!it.video} else sorted} }
                         PhotoGrid(choices,cols,loader,selected=selected,selecting=true,onClick={item ->
                             if(!busy) { if(item.uri in selected) selected=selected-item.uri else if(selected.size < (if(action=="Collage") 9 else if(action=="Clip") 30 else Int.MAX_VALUE)) selected=selected+item.uri }
                         })
@@ -275,7 +306,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                         if(section=="Álbumes redundantes" && reviewKey==null) {
                             if(redundant.isEmpty()) EmptyAlbumMessage("No hay álbumes redundantes")
                             else LazyColumn(Modifier.fillMaxSize()) {
-                                items(redundant,key={it.key}) { entry ->
+                                items(redundant,key={it.key},contentType={"redundant-album"}) { entry ->
                                     Column(Modifier.fillMaxWidth().clickable(enabled=entry.media.isNotEmpty()){reviewKey=entry.key}.padding(horizontal=20.dp,vertical=14.dp)) {
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                             Icon(Icons.Default.Folder,null,tint=blue,modifier=Modifier.size(28.dp))
@@ -291,12 +322,14 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                 }
                             }
                         } else {
-                            val filtered=remember(section,sorted,trash,review) {
-                                when(section) {
-                                    "Retrato" -> sorted.filter { it.isPortrait() }
-                                    "Selfies" -> sorted.filter { it.isSelfie() }
-                                    "Elementos eliminados" -> trash
-                                    else -> review?.media.orEmpty()
+                            val filtered by produceState(emptyList<Medium>(),section,sorted,trash,review) {
+                                value=withContext(Dispatchers.IO){
+                                    when(section) {
+                                        "Retrato" -> sorted.filter { it.isPortrait() }
+                                        "Selfies" -> sorted.filter { it.isSelfie() }
+                                        "Elementos eliminados" -> trash
+                                        else -> review?.media.orEmpty()
+                                    }
                                 }
                             }
                             val empty=when(section) {
@@ -341,7 +374,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                             HorizontalPager(pages,modifier=Modifier.weight(1f)) { page ->
                                 if(page==0) Box(Modifier.fillMaxSize()) {
                                     Column {
-                                        Text("${photos.count{!it.video}} fotos y ${photos.count{it.video}} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
+                                        Text("${photoCount} fotos y ${photos.size-photoCount} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
                                         PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},onClick={open(photos,it)})
                                     }
                                     Row(Modifier.align(Alignment.BottomCenter).padding(bottom=18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
@@ -349,13 +382,13 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                     }
                                 } else Box(Modifier.fillMaxSize()) {
                                     LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(start=12.dp,end=12.dp,bottom=92.dp,top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                                        items(main) { AlbumCard(it,loader){albumOpen=it} }
-                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Mis álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
-                                        if(mine.isEmpty()) item(span={GridItemSpan(maxLineSpan)}){Text("Aún no hay álbumes creados",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}
-                                        items(mine) { AlbumCard(it,loader){albumOpen=it} }
-                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Más álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
-                                        items(more) { AlbumCard(it,loader){albumOpen=it} }
-                                        item(span={GridItemSpan(maxLineSpan)}) {
+                                        items(main,key={"main:${it.name}"},contentType={"album"}) { AlbumCard(it,loader){albumOpen=it} }
+                                        item(key="mine-heading",contentType="heading",span={GridItemSpan(maxLineSpan)}) { Text("Mis álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
+                                        if(mine.isEmpty()) item(key="mine-empty",contentType="empty",span={GridItemSpan(maxLineSpan)}){Text("Aún no hay álbumes creados",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}
+                                        items(mine,key={"mine:${it.name}"},contentType={"album"}) { AlbumCard(it,loader){albumOpen=it} }
+                                        item(key="more-heading",contentType="heading",span={GridItemSpan(maxLineSpan)}) { Text("Más álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
+                                        items(more,key={"more:${it.name}"},contentType={"album"}) { AlbumCard(it,loader){albumOpen=it} }
+                                        item(key="organize",contentType="organize",span={GridItemSpan(maxLineSpan)}) {
                                             Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp)) {
                                                 HorizontalDivider(thickness=0.5.dp,color=albumDivider())
                                                 AlbumSectionHeading("Tipos de media")
@@ -380,6 +413,9 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                 if(busy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.5f)).clickable(enabled=true){},contentAlignment=Alignment.Center){CircularProgressIndicator()}
             }
         }
+        }
+        viewing?.let { v -> Viewer(v.items,v.index,settings,loader) { viewing=null } }
+        }
     }
     when(dialog) {
         "Crear un álbum" -> AlertDialog(onDismissRequest={dialog=null},title={Text("Crear un álbum")},text={OutlinedTextField(albumName,{albumName=it},label={Text("Nombre del álbum")},singleLine=true,isError=albumName.any{it in "/\\:"})},confirmButton={TextButton(enabled=albumName.isNotBlank()&&albumName.none{it in "/\\:"}&&albumName.trim() !in listOf(".",".."),onClick={
@@ -395,10 +431,11 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     }
 }
 @Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,onClick:(Medium)->Unit) {
+    val grouped by produceState(emptyMap<java.time.LocalDate,List<Medium>>(),items) { value=withContext(Dispatchers.IO){items.groupBy{it.day}} }
     if(items.isEmpty()) Box(modifier.fillMaxSize()) { EmptyAlbumMessage(emptyMessage) }
     else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
-        items.groupBy { it.day }.forEach { (day,media) ->
-            item(span={GridItemSpan(maxLineSpan)}) {
+        grouped.forEach { (day,media) ->
+            item(key="day:$day",contentType="day-header",span={GridItemSpan(maxLineSpan)}) {
                 Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text(dayLabel(day),modifier=Modifier.weight(1f),fontWeight=FontWeight.Medium,fontSize=15.sp)
                     if(selecting && onDayToggle!=null) {
@@ -409,7 +446,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                     }
                 }
             }
-            items(media,key={it.uri.toString()}) { item ->
+            items(media,key={it.id},contentType={if(it.video)"video" else "image"}) { item ->
                 val checked=item.uri in selected
                 Box(Modifier.aspectRatio(1f).combinedClickable(onClick={onClick(item)},onLongClick=onLongClick?.let{callback->{callback(item)}})) {
                     Thumbnail(item,loader,Modifier.fillMaxSize())
@@ -425,7 +462,9 @@ private data class Viewing(val items: List<Medium>,val index: Int)
 }
 @Composable private fun Thumbnail(item:Medium,loader:ImageLoader,modifier:Modifier=Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surface)) {
-        AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.uri).crossfade(false).build(),imageLoader=loader,contentDescription=item.name,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+        val context=LocalContext.current
+        val request=remember(context,item.id,item.modified) { GalleryImages.thumbnail(context,item) }
+        AsyncImage(model=request,imageLoader=loader,contentDescription=item.name,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
         if(item.video) Row(Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha=.65f)).padding(horizontal=4.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(13.dp)); Text(durationLabel(item.duration),color=Color.White,fontSize=10.sp,maxLines=1) }
     }
 }

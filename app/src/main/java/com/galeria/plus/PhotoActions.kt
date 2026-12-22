@@ -24,6 +24,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -158,7 +159,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
         }
     }
-    AnimatedVisibility(visible=visible,modifier=modifier.fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+    AnimatedVisibility(visible=visible,modifier=modifier.fillMaxWidth(),enter=fadeIn(tween(180,easing=FastOutSlowInEasing)),exit=fadeOut(tween(180,easing=FastOutSlowInEasing))) {
       Column(Modifier.fillMaxWidth()) {
         if(more) {
             Column(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E),RoundedCornerShape(topStart=22.dp,topEnd=22.dp)).heightIn(max=440.dp).verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {

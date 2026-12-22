@@ -58,8 +58,8 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
     var legacyQueue by remember { mutableStateOf<List<Medium>>(emptyList()) }
     var legacyAuthorized by remember { mutableStateOf<Uri?>(null) }
     var legacyRemoved by remember { mutableIntStateOf(0) }
-    val visible=if(recent)source.filter{!it.day.isBefore(LocalDate.now().minusDays(29))} else source
-    val chosen=source.filter{it.uri in selected}
+    val visible by produceState(source,source,recent) { value=withContext(Dispatchers.IO){if(recent)source.filter{!it.day.isBefore(LocalDate.now().minusDays(29))} else source} }
+    val chosen=remember(source,selected){source.filter{it.uri in selected}}
     val locked=busy || pending
     fun toggle(items:List<Medium>) {
         if(locked)return

@@ -17,6 +17,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import androidx.compose.runtime.Immutable
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.Dispatchers
@@ -42,10 +43,14 @@ object Pref {
     val favorites = stringSetPreferencesKey("favoritos")
     val albums = stringSetPreferencesKey("albumes")
 }
-data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false) {
-    val day: LocalDate get() = Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault()).toLocalDate()
-    val camera get() = path.contains("DCIM/Camera", true) || bucket.equals("Camera", true) || bucket.equals("Cámara", true)
-    val screenshot get() = path.contains("Screenshot", true) || path.contains("Screenrecord", true) || bucket.contains("Captura", true)
+@Immutable
+data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false, val modified: Long = 0L) {
+    // El URI incluye el tipo de colección y evita colisiones entre fotos y vídeos.
+    val id: String = uri.toString()
+    val thumbnailKey: String = "thumb:$id:$modified"
+    val day: LocalDate = Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault()).toLocalDate()
+    val camera = path.contains("DCIM/Camera", true) || bucket.equals("Camera", true) || bucket.equals("Cámara", true)
+    val screenshot = path.contains("Screenshot", true) || path.contains("Screenrecord", true) || bucket.contains("Captura", true)
 }
 private fun mediaWords(value:String):String = java.text.Normalizer.normalize(value.lowercase(Locale.ROOT),java.text.Normalizer.Form.NFD)
     .replace(Regex("\\p{M}+"),"").replace(Regex("[^a-z0-9]+")," ").trim()
@@ -81,7 +86,7 @@ suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> 
     val result = mutableListOf<Medium>()
     for(video in listOf(false,true)) {
         val collection = if(video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val fields = mutableListOf("_id","_display_name","datetaken","date_added","bucket_display_name","width","height","mime_type",if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
+        val fields = mutableListOf("_id","_display_name","datetaken","date_added","date_modified","bucket_display_name","width","height","mime_type",if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
         if(video) fields += "duration"
         if(Build.VERSION.SDK_INT >= 29) fields += "volume_name"
         try {
@@ -90,11 +95,12 @@ suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> 
                 context.contentResolver.query(collection,fields.toTypedArray(),args,null)
             } else context.contentResolver.query(collection,fields.toTypedArray(),null,null,null)
             cursor?.use { c ->
-                fun str(key: String) = c.getString(c.getColumnIndexOrThrow(key)).orEmpty()
-                fun num(key: String) = c.getLong(c.getColumnIndexOrThrow(key))
+                val indexes=fields.associateWith{c.getColumnIndexOrThrow(it)}
+                fun str(key: String) = c.getString(indexes.getValue(key)).orEmpty()
+                fun num(key: String) = c.getLong(indexes.getValue(key))
                 while(c.moveToNext()) {
                     val path = str(if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
-                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "",trashed)
+                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "",trashed,num("date_modified"))
                 }
             }
         } catch(_: SecurityException) { /* acceso parcial o revocado */ }

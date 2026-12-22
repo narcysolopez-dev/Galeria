@@ -12,6 +12,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,8 +62,6 @@ import androidx.media3.ui.PlayerView
 import androidx.heifwriter.HeifWriter
 import coil.ImageLoader
 import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import coil.request.videoFrameMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -78,6 +82,12 @@ import java.io.File
     var sharing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
+    val entrance=remember{Animatable(0f)}
+    LaunchedEffect(Unit){entrance.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
+    var dismissOffset by remember{mutableFloatStateOf(0f)}
+    var dismissDragging by remember{mutableStateOf(false)}
+    var dismissSettling by remember{mutableStateOf(false)}
+    var viewportHeight by remember{mutableIntStateOf(1)}
     var more by remember { mutableStateOf(false) }
     var playingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var resumePosition by remember { mutableLongStateOf(0L) }
@@ -91,6 +101,29 @@ import java.io.File
     val headerTime=if(headerDark)Color(0xFFA0A0A5) else Color(0xFF616161)
     val latestThemeDark by rememberUpdatedState(headerDark)
     var landscape by rememberSaveable { mutableStateOf(false) }
+    val curtains=controls && !dismissDragging && !dismissSettling
+    val canDismiss by rememberUpdatedState(!playback && !zoomed && !landscape && !more && !sharing && !slideshow && !dismissSettling && !pager.isScrollInProgress && pager.currentPage==pager.settledPage)
+    val latestClose by rememberUpdatedState(close)
+    fun finishDismiss(dismiss:Boolean) {
+        if(!dismissDragging || dismissSettling)return
+        dismissDragging=false;dismissSettling=true
+        scope.launch {
+            try {
+                if(dismiss) {
+                    animate(dismissOffset,viewportHeight.toFloat().coerceAtLeast(dismissOffset),animationSpec=tween(180,easing=FastOutSlowInEasing)){value,_->dismissOffset=value}
+                    latestClose()
+                } else {
+                    animate(dismissOffset,0f,animationSpec=spring(dampingRatio=Spring.DampingRatioNoBouncy,stiffness=Spring.StiffnessMedium)){value,_->dismissOffset=value.coerceAtLeast(0f)}
+                    dismissOffset=0f
+                }
+            } finally { dismissSettling=false }
+        }
+    }
+    fun animatedClose() {
+        if(dismissSettling)return
+        dismissSettling=true
+        scope.launch { entrance.animateTo(0f,tween(180,easing=FastOutSlowInEasing));latestClose() }
+    }
     fun rotate(toLandscape:Boolean) {
         landscape=toLandscape
         activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -99,7 +132,7 @@ import java.io.File
     fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
     fun toggleVideoControls() {more=false;controls=!controls;resetVideoTimer()}
     fun showVideoControls() {more=false;controls=true;resetVideoTimer()}
-    fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else close() }
+    fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else if(playback) close() else animatedClose() }
     fun shareSelected() {
         if(sharing) return
         if(playback)showVideoControls()
@@ -134,8 +167,20 @@ import java.io.File
             if(next>=0) pager.animateScrollToPage(next) else slideshow=false
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
-        HorizontalPager(pager,modifier=Modifier.fillMaxSize(),userScrollEnabled=!zoomed) { index ->
+    Box(Modifier.fillMaxSize().onSizeChanged{viewportHeight=it.height.coerceAtLeast(1)}.graphicsLayer{alpha=entrance.value}) {
+        Box(Modifier.matchParentSize().graphicsLayer {
+            alpha=1f-(dismissOffset/(viewportHeight*0.65f)).coerceIn(0f,1f)
+        }.background(Color.Black))
+        HorizontalPager(pager,modifier=Modifier.fillMaxSize()
+            .swipeDownDismiss(enabled={canDismiss},onDrag={delta->
+                dismissDragging=true
+                dismissOffset=(dismissOffset+delta).coerceAtLeast(0f)
+            },onRelease=::finishDismiss)
+            .graphicsLayer {
+                translationY=dismissOffset
+                val shrink=1f-0.15f*(dismissOffset/(viewportHeight*0.45f)).coerceIn(0f,1f)
+                scaleX=shrink;scaleY=shrink
+            },key={items[it].id},userScrollEnabled=!zoomed && !dismissSettling) { index ->
             val item=items[index]
             if(item.video) {
                 if(playingUri==item.uri && pager.settledPage==index && !pager.isScrollInProgress) {
@@ -161,10 +206,10 @@ import java.io.File
         }
         // Android 15 dibuja los indicadores sobre la ventana: mantener su fondo
         // temático incluso al ocultar la cortina de una foto (no en modo inmersivo).
-        if(!selected.video && !landscape) Box(
+        if(!selected.video && !landscape && !dismissDragging && !dismissSettling) Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(headerBackground)
         )
-        AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+        AnimatedVisibility(visible=curtains,modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth(),enter=fadeIn(tween(180,easing=FastOutSlowInEasing)),exit=fadeOut(tween(180,easing=FastOutSlowInEasing))) {
             Row(Modifier.fillMaxWidth().background(headerBackground).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=headerForeground)}
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
@@ -178,7 +223,7 @@ import java.io.File
             if(more && controls) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.22f)).clickable { more=false })
             key(selected.uri) {
                 PhotoActions(
-                    item=selected,settings=settings,visible=controls,more=more,modifier=Modifier.align(Alignment.BottomCenter),
+                    item=selected,settings=settings,visible=curtains,more=more,modifier=Modifier.align(Alignment.BottomCenter),
                     onMore={more=it},share=::shareSelected,onSlideshow={more=false;slideshow=true;controls=false},
                     onRenamed={renamed[selected.uri.toString()]=it},onDeleted=close,notice={notice=it}
                 )
@@ -190,8 +235,10 @@ import java.io.File
 }
 @Composable private fun VideoPreview(item:Medium,loader:ImageLoader,position:Long,enabled:Boolean,onToggle:()->Unit,onPlay:()->Unit) {
     val latestToggle by rememberUpdatedState(onToggle)
-    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
-        AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.uri).videoFrameMillis(position.coerceAtLeast(0L)).crossfade(false).build(),
+    val context=LocalContext.current
+    val request=remember(context,item.id,item.modified,position){GalleryImages.full(context,item,position)}
+    Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+        AsyncImage(model=request,
             imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
         if(enabled) Box(Modifier.matchParentSize().pointerInput(item.uri) { detectTapGestures(onTap={latestToggle()}) })
         if(enabled) IconButton(onClick=onPlay,modifier=Modifier.size(60.dp).background(Color.White.copy(alpha=.96f),androidx.compose.foundation.shape.CircleShape)) {
@@ -203,6 +250,8 @@ import java.io.File
 @Composable private fun ZoomPhoto(item:Medium,loader:ImageLoader,tap:()->Unit,onZoom:(Boolean)->Unit) {
     var scale by remember(item.uri){mutableFloatStateOf(1f)}
     var offset by remember(item.uri){mutableStateOf(Offset.Zero)}
+    val context=LocalContext.current
+    val request=remember(context,item.id,item.modified){GalleryImages.full(context,item)}
     BoxWithConstraints(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
         val width=constraints.maxWidth.toFloat()
         val height=constraints.maxHeight.toFloat()
@@ -210,10 +259,10 @@ import java.io.File
             scale=(scale*zoom).coerceIn(1f,5f)
             val limitX=width*(scale-1f)/2; val limitY=height*(scale-1f)/2
             offset=Offset((offset.x+pan.x).coerceIn(-limitX,limitX),(offset.y+pan.y).coerceIn(-limitY,limitY))
-            onZoom(scale>1.01f)
+            onZoom(scale>1f)
         }
         Box(Modifier.fillMaxSize().pointerInput(item.uri){detectTapGestures(onTap={tap()},onDoubleTap={ scale=if(scale>1f)1f else 2.5f;offset=Offset.Zero;onZoom(scale>1f) })}.transformable(transform,canPan={scale>1f})) {
-            AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.uri).build(),imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize().graphicsLayer { scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y },contentScale=ContentScale.Fit)
+            AsyncImage(model=request,imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize().graphicsLayer { scaleX=scale;scaleY=scale;translationX=offset.x;translationY=offset.y },contentScale=ContentScale.Fit)
         }
     }
 }
@@ -299,7 +348,7 @@ import java.io.File
                 modifier=Modifier.background(Color.Black.copy(alpha=.64f),RoundedCornerShape(28.dp)).padding(horizontal=16.dp,vertical=12.dp))
         }
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
-        AnimatedVisibility(visible=controls && !error,modifier=Modifier.align(Alignment.Center),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+        AnimatedVisibility(visible=controls && !error,modifier=Modifier.align(Alignment.Center),enter=fadeIn(tween(180,easing=FastOutSlowInEasing)),exit=fadeOut(tween(180,easing=FastOutSlowInEasing))) {
             Row(horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick={interactWithControl();jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
@@ -312,7 +361,7 @@ import java.io.File
                 }
             }
         }
-        AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+        AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth(),enter=fadeIn(tween(180,easing=FastOutSlowInEasing)),exit=fadeOut(tween(180,easing=FastOutSlowInEasing))) {
           Column(Modifier.fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
             VideoSeekBar(
                 position=position,duration=duration,
