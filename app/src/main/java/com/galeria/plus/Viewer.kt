@@ -11,6 +11,7 @@ import kotlinx.coroutines.Job
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -40,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -89,6 +89,7 @@ import java.io.File
         activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         activity.applySystemBars(dark=true,immersive=toLandscape)
     }
+    fun toggleVideoControls() {more=false;controls=!controls}
     fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else close() }
     fun shareSelected() {
         if(sharing) return
@@ -108,7 +109,7 @@ import java.io.File
             activity.applySystemBars(dark=latestThemeDark,immersive=false)
         }
     }
-    SideEffect { activity.applySystemBars(dark=true,immersive=landscape,navigationDark=selected.video || !controls || latestThemeDark) }
+    SideEffect { activity.applySystemBars(dark=true,immersive=landscape || (selected.video && !controls),navigationDark=selected.video || !controls || latestThemeDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;controls=true;if(landscape) rotate(false) }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {
@@ -122,7 +123,7 @@ import java.io.File
             val item=items[index]
             if(item.video) {
                 if(playingUri==item.uri && pager.settledPage==index && !pager.isScrollInProgress) {
-                    VideoPlayer(item,controls,{controls=!controls},landscape,{rotate(!landscape)},startPosition=resumePosition,onPaused={ pos ->
+                    VideoPlayer(item,controls,::toggleVideoControls,landscape,{rotate(!landscape)},startPosition=resumePosition,onPaused={ pos ->
                         resumePosition=pos;playingUri=null;controls=true
                         if(landscape) rotate(false)
                     },onEnded={
@@ -131,23 +132,18 @@ import java.io.File
                         if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
                     })
                 } else {
-                    VideoPreview(item,loader,if(pager.currentPage==index)resumePosition else 0L,enabled=pager.settledPage==index && !pager.isScrollInProgress,onPlay={
+                    VideoPreview(item,loader,if(pager.currentPage==index)resumePosition else 0L,enabled=pager.settledPage==index && !pager.isScrollInProgress,onToggle=::toggleVideoControls,onPlay={
                         slideshow=false;more=false;controls=true;playingUri=item.uri
                     })
                 }
             } else ZoomPhoto(item,loader,{if(slideshow){slideshow=false;controls=true}else controls=!controls},{ if(pager.currentPage==index) zoomed=it })
         }
-        if(controls) {
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xFF111111)).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+        AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
-                    if(playback) {
-                        Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
-                        Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
-                    } else {
-                        Text(photoDate(selected.date),color=Color.White,fontSize=17.sp)
-                        Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
-                    }
+                    Text(photoDate(selected.date),color=Color.White,fontSize=17.sp)
+                    Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
                 }
                 if(playback) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=Color.White) }
             }
@@ -166,10 +162,12 @@ import java.io.File
     }
     notice?.let { AlertDialog(onDismissRequest={notice=null},text={Text(it)},confirmButton={TextButton({notice=null}){Text("Aceptar")}}) }
 }
-@Composable private fun VideoPreview(item:Medium,loader:ImageLoader,position:Long,enabled:Boolean,onPlay:()->Unit) {
+@Composable private fun VideoPreview(item:Medium,loader:ImageLoader,position:Long,enabled:Boolean,onToggle:()->Unit,onPlay:()->Unit) {
+    val latestToggle by rememberUpdatedState(onToggle)
     Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
         AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.uri).videoFrameMillis(position.coerceAtLeast(0L)).crossfade(false).build(),
             imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+        if(enabled) Box(Modifier.matchParentSize().pointerInput(item.uri) { detectTapGestures(onTap={latestToggle()}) })
         if(enabled) IconButton(onClick=onPlay,modifier=Modifier.size(60.dp).background(Color.White.copy(alpha=.96f),androidx.compose.foundation.shape.CircleShape)) {
             Icon(Icons.Default.PlayArrow,"Reproducir vídeo",tint=Color.Black,modifier=Modifier.size(35.dp))
         }
@@ -261,8 +259,8 @@ import java.io.File
                 modifier=Modifier.background(Color.Black.copy(alpha=.64f),RoundedCornerShape(28.dp)).padding(horizontal=16.dp,vertical=12.dp))
         }
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
-        if(controls && !error) {
-            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
+        AnimatedVisibility(visible=controls && !error,modifier=Modifier.align(Alignment.Center),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+            Row(horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick={jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
@@ -274,7 +272,8 @@ import java.io.File
                 }
             }
         }
-        if(controls)Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
+        AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.BottomCenter).fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+          Column(Modifier.fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
             VideoSeekBar(
                 position=position,duration=duration,
                 onChange={ dragging=true; position=it },
@@ -285,6 +284,7 @@ import java.io.File
                 Spacer(Modifier.weight(1f))
                 IconButton(rotate){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
             }
+          }
         }
     }
 }

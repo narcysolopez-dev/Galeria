@@ -20,7 +20,10 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -31,9 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,23 +63,6 @@ private suspend fun changeName(context:Context,item:Medium,name:String)=withCont
     check(resolver.update(item.uri,ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME,name) },null,null)>0) { "No se pudo renombrar" }
     resolver.query(item.uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else name } ?: name
 }
-internal fun hasMediaManagement(context:Context):Boolean =
-    Build.VERSION.SDK_INT>=31 && MediaStore.canManageMedia(context)
-
-private suspend fun trashDirectly(context:Context,item:Medium):Boolean = withContext(Dispatchers.IO) {
-    if(Build.VERSION.SDK_INT<30) return@withContext false
-    val resolver=context.contentResolver
-    try {
-        if(item.trashed) resolver.delete(item.uri,null,null)>0
-        else resolver.update(item.uri,ContentValues().apply {
-            put(MediaStore.MediaColumns.IS_TRASHED,1)
-        },null,null)>0
-    } catch(_:SecurityException) {
-        // MANAGE_MEDIA no concede por sí mismo acceso directo de escritura.
-        false
-    }
-}
-
 private suspend fun deletePhoto(context:Context,item:Medium)=withContext(Dispatchers.IO) {
     check(context.contentResolver.delete(item.uri,null,null)>0) { "No se pudo eliminar" }
 }
@@ -94,7 +77,6 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var dialog by remember { mutableStateOf("") }
-    var confirmDelete by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var rotation by remember { mutableIntStateOf(0) }
     var trimRange by remember(item.uri) { mutableStateOf(0f..item.duration.coerceAtLeast(1L).toFloat()) }
@@ -137,24 +119,8 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             requestWrite(PendingWrite("rename",name),sender)
         }
     }
-    fun remove(ownConfirmation:Boolean) = runLocal {
+    fun remove() = runLocal {
         if(Build.VERSION.SDK_INT>=30) {
-            if(ownConfirmation) {
-                if(!hasMediaManagement(context)) {
-                    notice("El permiso de administración de medios cambió. Pulsa Eliminar de nuevo.")
-                    return@runLocal
-                }
-                if(trashDirectly(context,item)) {
-                    onDeleted()
-                    return@runLocal
-                }
-                // Para archivos ajenos se necesita la solicitud de MediaStore. Con
-                // MANAGE_MEDIA concedido, Android la resuelve sin confirmar de nuevo.
-                if(!hasMediaManagement(context)) {
-                    notice("El permiso de administración de medios cambió. Pulsa Eliminar de nuevo.")
-                    return@runLocal
-                }
-            }
             val request=if(item.trashed) MediaStore.createDeleteRequest(context.contentResolver,listOf(item.uri))
                         else MediaStore.createTrashRequest(context.contentResolver,listOf(item.uri),true)
             requestWrite(PendingWrite("delete",automatic=true),request.intentSender)
@@ -187,7 +153,8 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
         }
     }
-    if(visible) Column(modifier.fillMaxWidth()) {
+    AnimatedVisibility(visible=visible,modifier=modifier.fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
+      Column(Modifier.fillMaxWidth()) {
         if(more) {
             Column(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E),RoundedCornerShape(topStart=22.dp,topEnd=22.dp)).heightIn(max=440.dp).verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
                 (if(item.video) listOf("Añadir al álbum","Recortar vídeo","Renombrar","Detalles") else listOf("Añadir al álbum","Ajustar","Marca de agua protectora","Establecer como fondo de pantalla","Iniciar presentación de diapositivas","Renombrar","Google Lens","Detalles")).forEach { label ->
@@ -205,14 +172,12 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
             PhotoActionButton(Modifier,busy || pending!=null,R.drawable.photo_delete,"Eliminar",tint=idleIcon){
                 onMore(false)
-                if(Build.VERSION.SDK_INT<30 || hasMediaManagement(context)) confirmDelete=true else remove(ownConfirmation=false)
+                remove()
             }
             PhotoActionButton(Modifier,busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else idleIcon){onMore(!more)}
         }
     }
-    if(confirmDelete) {
-        DeletePhotoConfirmation(onDismiss={confirmDelete=false},onConfirm={confirmDelete=false;remove(ownConfirmation=true)})
-    }
+      }
     if(dialog.isNotEmpty()) {
         val title=when(dialog) {
             "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
@@ -275,46 +240,6 @@ private fun PhotoActionButton(modifier:Modifier,busy:Boolean,@DrawableRes icon:I
     Box(modifier,contentAlignment=Alignment.Center) {
         IconButton(enabled=!busy,onClick=action) {
             Icon(painterResource(icon),label,tint=tint,modifier=Modifier.size(22.dp))
-        }
-    }
-}
-
-@Composable
-internal fun DeletePhotoConfirmation(count:Int=1,onDismiss:()->Unit,onConfirm:()->Unit) {
-    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        Box(Modifier.fillMaxSize()) {
-            // La ventana Dialog añade el oscurecimiento nativo y conserva la navegación Atrás.
-            Box(Modifier.matchParentSize().clickable(
-                interactionSource=remember { MutableInteractionSource() },
-                indication=null,
-                onClick=onDismiss
-            ))
-            Surface(
-                modifier=Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                    .padding(horizontal=22.dp,vertical=16.dp).widthIn(max=440.dp).fillMaxWidth(),
-                shape=RoundedCornerShape(28.dp),
-                color=Color(0xFF1E1E20),
-                contentColor=Color.White
-            ) {
-                Column(Modifier.padding(horizontal=22.dp,vertical=22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                    Text("Eliminar",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
-                    Spacer(Modifier.height(8.dp))
-                    Text(if(count==1)"¿Eliminar 1 elemento?" else "¿Eliminar $count elementos?",color=Color(0xFFA0A0A5),fontSize=15.sp,textAlign=TextAlign.Center)
-                    Spacer(Modifier.height(24.dp))
-                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
-                        Button(onClick=onDismiss,modifier=Modifier.weight(1f).height(50.dp),
-                            shape=RoundedCornerShape(50),
-                            colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF343438),contentColor=Color(0xFFE5E5EA)),
-                            contentPadding=PaddingValues(horizontal=8.dp)
-                        ) { Text("Cancelar",fontSize=15.sp,fontWeight=FontWeight.Medium) }
-                        Button(onClick=onConfirm,modifier=Modifier.weight(1f).height(50.dp),
-                            shape=RoundedCornerShape(50),
-                            colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF0A74E6),contentColor=Color.White),
-                            contentPadding=PaddingValues(horizontal=8.dp)
-                        ) { Text("Eliminar",fontSize=15.sp,fontWeight=FontWeight.Medium) }
-                    }
-                }
-            }
         }
     }
 }

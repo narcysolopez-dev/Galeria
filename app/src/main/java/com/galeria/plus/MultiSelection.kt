@@ -104,12 +104,9 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){legacyQueue=emptyList();busy=false;if(legacyRemoved>0)onChanged() else notice="No se pudo eliminar"}
     }
-    fun remove(ownConfirmation:Boolean) {
+    fun remove() {
         if(locked || chosen.isEmpty())return
         if(Build.VERSION.SDK_INT>=30) {
-            if(ownConfirmation && !hasMediaManagement(context)) {
-                notice="El permiso cambió. Pulsa Eliminar de nuevo.";return
-            }
             if(chosen.size>2000) {notice="Selecciona como máximo 2000 elementos por eliminación.";return}
             try {
                 val uris=chosen.map{it.uri}
@@ -151,12 +148,11 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
             SelectionAction(Modifier.weight(1f),R.drawable.selection_flower,"Creatividad",foreground,chosen.isNotEmpty()&&!locked) {dialog="create"}
             SelectionAction(Modifier.weight(1f),R.drawable.selection_album,"Añadir al álbum",foreground,chosen.isNotEmpty()&&!locked) {albumName="";dialog="album"}
             SelectionAction(Modifier.weight(1f),R.drawable.photo_delete,"Eliminar",foreground,chosen.isNotEmpty()&&!locked) {
-                if(Build.VERSION.SDK_INT<30 || hasMediaManagement(context))dialog="delete" else remove(false)
+                remove()
             }
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=selectionBlue)
     }
-    if(dialog=="delete") DeletePhotoConfirmation(count=chosen.size,onDismiss={dialog=""},onConfirm={dialog="";remove(true)})
     if(dialog=="album") {
         val safe=albumName.trim().isNotBlank() && albumName.trim() !in listOf(".","..") && albumName.none{it=='/'||it=='\\'||it.isISOControl()}
         AlertDialog(onDismissRequest={dialog=""},title={Text("Añadir al álbum")},text={

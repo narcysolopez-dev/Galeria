@@ -1,14 +1,5 @@
 package com.galeria.plus
 
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.Settings
-import android.widget.Toast
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -40,22 +31,6 @@ private val sectionGray = Color(0xFF8E8E93)
 @Composable fun SettingsScreen(settings:Preferences,back:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
-    val lifecycleOwner=LocalLifecycleOwner.current
-    var mediaManagement by remember { mutableStateOf(hasMediaManagement(context)) }
-    DisposableEffect(lifecycleOwner,context) {
-        val observer=LifecycleEventObserver { _,event -> if(event==Lifecycle.Event.ON_RESUME) mediaManagement=hasMediaManagement(context) }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-    fun openMediaManagement() {
-        if(Build.VERSION.SDK_INT<31) return
-        val action=Settings.ACTION_REQUEST_MANAGE_MEDIA
-        try { context.startActivity(Intent(action,Uri.parse("package:${context.packageName}"))) }
-        catch(_:android.content.ActivityNotFoundException) {
-            try { context.startActivity(Intent(action)) }
-            catch(_:android.content.ActivityNotFoundException) { Toast.makeText(context,"Este dispositivo no permite gestionar el permiso desde Ajustes",Toast.LENGTH_LONG).show() }
-        }
-    }
     var dialog by rememberSaveable { mutableStateOf("") }
     val dark=MaterialTheme.colorScheme.background==Color.Black
     val line=if(dark) Color(0xFF1F1F1F) else Color(0xFFE5E5E5)
@@ -73,12 +48,6 @@ private val sectionGray = Color(0xFF8E8E93)
             Heading("SELECCIONES DE LA GALERÍA")
             SwitchRow("Seleccionar mejor foto",settings[Pref.best]?:false,dark){set(Pref.best,it)}
             Rule(line)
-            if(Build.VERSION.SDK_INT>=31) {
-                ChoiceRow("Eliminar sin confirmación del sistema",if(mediaManagement)"Activado" else "Desactivado",::openMediaManagement)
-                Text(if(mediaManagement)"Se mostrará la confirmación de Galería." else "Activa el permiso de administración de medios para confirmar solo en Galería.",
-                    color=sectionGray,fontSize=12.sp,modifier=Modifier.padding(start=20.dp,end=20.dp,bottom=12.dp))
-                Rule(line)
-            }
             Heading("EXPLORAR")
             ChoiceRow("Mostrar cada diapositiva durante","${settings[Pref.seconds]?:3} segundos"){dialog="Duración"}
             Rule(line)
