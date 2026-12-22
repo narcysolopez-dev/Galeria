@@ -217,19 +217,19 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
     var busy by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val order=settings[Pref.order]!=false
-    val sorted by produceState(emptyList<Medium>(),all,order) {
-        value=withContext(Dispatchers.IO){if(order)all else all.asReversed()}
+    val sorted by rememberComputedState(emptyList<Medium>(),all,order) {
+        withContext(Dispatchers.IO){if(order)all else all.asReversed()}
     }
-    val found by produceState(emptyList<Medium>(),sorted,query) {
-        value=withContext(Dispatchers.IO) {
+    val found by rememberComputedState(emptyList<Medium>(),sorted,query) {
+        withContext(Dispatchers.IO) {
             if(query.isBlank())sorted else {
                 val format=DateTimeFormatter.ofPattern("dd/MM/yyyy")
                 sorted.filter { it.name.contains(query,true) || dayLabel(it.day).contains(query,true) || it.day.format(format).contains(query,true) }
             }
         }
     }
-    val photoSet by produceState(emptyList<Medium>() to 0,found,camera) {
-        value=withContext(Dispatchers.IO){
+    val photoSet by rememberComputedState(emptyList<Medium>() to 0,found,camera) {
+        withContext(Dispatchers.IO){
             val filtered=if(camera)found.filter{it.camera} else found
             filtered to filtered.count{!it.video}
         }
@@ -237,8 +237,8 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
     val (photos,photoCount)=photoSet
     val cols = settings[Pref.columns] ?: 4
     val custom = settings[Pref.albums].orEmpty()
-    val catalog by produceState(AlbumCatalog(),found,custom) {
-        value=withContext(Dispatchers.IO) {
+    val catalog by rememberComputedState(AlbumCatalog(),found,custom) {
+        withContext(Dispatchers.IO) {
             val buckets=found.groupBy{it.bucket}
             AlbumCatalog(
                 listOf(Album("Todas las fotos",found),Album("Cámara",found.filter{it.camera}),Album("Videos",found.filter{it.video},true),Album("Captura de pantalla y grabaciones",found.filter{it.screenshot})),
@@ -250,7 +250,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
     val main=catalog.main
     val mine=catalog.mine
     val more=catalog.more
-    val redundant by produceState(emptyList<AlbumReview>(),all,custom) { value=withContext(Dispatchers.IO){redundantAlbums(all,custom)} }
+    val redundant by rememberComputedState(emptyList<AlbumReview>(),all,custom) { withContext(Dispatchers.IO){redundantAlbums(all,custom)} }
     val review=remember(redundant,reviewKey){redundant.firstOrNull{it.key==reviewKey}}
     val currentAlbum = remember(albumOpen,catalog) { albumOpen?.let { old -> (main+mine+more).firstOrNull{it.name==old.name} ?: old.copy(media=emptyList()) } }
     fun <T> update(key: Preferences.Key<T>, value:T) { scope.launch { context.prefs.edit { it[key]=value } } }
@@ -296,7 +296,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                             selected=best.take(if(action=="Collage")9 else 30).map{it.uri}.toSet()
                         },enabled=!busy){Icon(Icons.Default.AutoAwesome,"Seleccionar mejores fotos")}
                         TextButton(::saveSelection,enabled=selected.isNotEmpty()&&!busy&&(action!="Collage"||selected.size>=2)){Text("Guardar")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
-                        val choices by produceState(emptyList<Medium>(),action,sorted) { value=withContext(Dispatchers.IO){if(action=="Collage"||action=="Clip") sorted.filter{!it.video} else sorted} }
+                        val choices by rememberComputedState(emptyList<Medium>(),action,sorted) { withContext(Dispatchers.IO){if(action=="Collage"||action=="Clip") sorted.filter{!it.video} else sorted} }
                         PhotoGrid(choices,cols,loader,selected=selected,selecting=true,onClick={item ->
                             if(!busy) { if(item.uri in selected) selected=selected-item.uri else if(selected.size < (if(action=="Collage") 9 else if(action=="Clip") 30 else Int.MAX_VALUE)) selected=selected+item.uri }
                         })
@@ -322,8 +322,8 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                 }
                             }
                         } else {
-                            val filtered by produceState(emptyList<Medium>(),section,sorted,trash,review) {
-                                value=withContext(Dispatchers.IO){
+                            val filtered by rememberComputedState(emptyList<Medium>(),section,sorted,trash,review) {
+                                withContext(Dispatchers.IO){
                                     when(section) {
                                         "Retrato" -> sorted.filter { it.isPortrait() }
                                         "Selfies" -> sorted.filter { it.isSelfie() }
@@ -431,7 +431,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
     }
 }
 @Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,onClick:(Medium)->Unit) {
-    val grouped by produceState(emptyMap<java.time.LocalDate,List<Medium>>(),items) { value=withContext(Dispatchers.IO){items.groupBy{it.day}} }
+    val grouped by rememberComputedState(emptyMap<java.time.LocalDate,List<Medium>>(),items) { withContext(Dispatchers.IO){items.groupBy{it.day}} }
     if(items.isEmpty()) Box(modifier.fillMaxSize()) { EmptyAlbumMessage(emptyMessage) }
     else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         grouped.forEach { (day,media) ->
