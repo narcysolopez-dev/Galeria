@@ -1,13 +1,15 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 package com.galeria.plus
 
-import android.app.Activity
+import android.content.pm.ActivityInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
@@ -17,9 +19,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -29,9 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -53,7 +59,7 @@ import java.io.File
 @Composable fun Viewer(items:List<Medium>,initial:Int,settings:Preferences,loader:ImageLoader,close:()->Unit) {
     if(items.isEmpty()) { LaunchedEffect(Unit){close()}; return }
     val context=LocalContext.current
-    val activity=context as Activity
+    val activity=context as MainActivity
     val pager=rememberPagerState(initialPage=initial){items.size}
     var controls by remember { mutableStateOf(true) }
     var slideshow by remember { mutableStateOf(false) }
@@ -62,13 +68,24 @@ import java.io.File
     var notice by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
     val selected=items[pager.currentPage]
-    BackHandler { close() }
-    DisposableEffect(activity) {
-        val controller=WindowCompat.getInsetsController(activity.window,activity.window.decorView)
-        controller.systemBarsBehavior=WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
+    val latestThemeDark by rememberUpdatedState(MaterialTheme.colorScheme.background==Color.Black)
+    var landscape by rememberSaveable { mutableStateOf(false) }
+    fun rotate(toLandscape:Boolean) {
+        landscape=toLandscape
+        activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        activity.applySystemBars(dark=true,immersive=toLandscape)
     }
+    fun goBack() { if(landscape) rotate(false) else close() }
+    BackHandler { goBack() }
+    DisposableEffect(activity) {
+        activity.updateViewerVisibility(true)
+        onDispose {
+            activity.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity.updateViewerVisibility(false)
+            activity.applySystemBars(dark=latestThemeDark,immersive=false)
+        }
+    }
+    SideEffect { activity.applySystemBars(dark=true,immersive=landscape) }
     LaunchedEffect(pager.currentPage) { zoomed=false }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {
@@ -81,7 +98,7 @@ import java.io.File
         HorizontalPager(pager,modifier=Modifier.fillMaxSize(),userScrollEnabled=!zoomed) { index ->
             val item=items[index]
             if(item.video) {
-                if(pager.settledPage==index && !pager.isScrollInProgress) VideoPlayer(item,controls,{controls=!controls},onEnded={
+                if(pager.settledPage==index && !pager.isScrollInProgress) VideoPlayer(item,controls,{controls=!controls},landscape,{rotate(!landscape)},onEnded={
                     if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
                 })
                 else AsyncImage(model=item.uri,imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
@@ -89,9 +106,13 @@ import java.io.File
         }
         if(controls) {
             Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().background(Color.Black.copy(alpha=.65f)).padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(close){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
+                IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
                 Column(Modifier.weight(1f)) { Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall) }
-                IconButton({slideshow=!slideshow}){Icon(if(slideshow)Icons.Default.Pause else Icons.Default.Slideshow,if(slideshow)"Detener diapositivas" else "Iniciar diapositivas",tint=Color.White)}
+                if(selected.video) {
+                    IconButton({rotate(!landscape)}) { Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White) }
+                } else {
+                    IconButton({slideshow=!slideshow}){Icon(if(slideshow)Icons.Default.Pause else Icons.Default.Slideshow,if(slideshow)"Detener diapositivas" else "Iniciar diapositivas",tint=Color.White)}
+                }
                 IconButton(enabled=!sharing,onClick={
                     sharing=true
                     scope.launch {
@@ -124,7 +145,7 @@ import java.io.File
     }
 }
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,onEnded:()->Unit) {
+@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,onEnded:()->Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
     val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));prepare();playWhenReady=true }}
@@ -149,16 +170,70 @@ import java.io.File
         Box(Modifier.fillMaxSize().clickable(onClick=toggle))
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
         if(controls)Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().background(Color.Black.copy(alpha=.72f)).padding(10.dp)){
-            Slider(value=position.toFloat().coerceIn(0f,duration.toFloat()),onValueChange={dragging=true;position=it.toLong()},onValueChangeFinished={player.seekTo(position);dragging=false},valueRange=0f..duration.toFloat())
+            VideoSeekBar(
+                position=position,duration=duration,
+                onChange={ dragging=true; position=it },
+                onFinish={ target -> player.seekTo(target); position=target; dragging=false }
+            )
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 IconButton({if(player.isPlaying)player.pause() else {if(player.playbackState==Player.STATE_ENDED)player.seekTo(0);player.play()}}){Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pausar" else "Reproducir",tint=Color.White)}
                 Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White)
                 Spacer(Modifier.weight(1f))
-                IconButton(toggle){Icon(Icons.Default.Fullscreen,"Pantalla completa",tint=Color.White)}
+                IconButton(rotate){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
             }
         }
     }
 }
+// Área táctil amplia, carril de 3 dp y pulgar circular de 12 dp.
+@Composable private fun VideoSeekBar(position:Long,duration:Long,onChange:(Long)->Unit,onFinish:(Long)->Unit) {
+    val safeDuration=duration.coerceAtLeast(1L)
+    val fraction=(position.toDouble()/safeDuration).coerceIn(0.0,1.0).toFloat()
+    val change by rememberUpdatedState(onChange)
+    val finish by rememberUpdatedState(onFinish)
+    val total by rememberUpdatedState(safeDuration)
+    Canvas(Modifier.fillMaxWidth().height(36.dp).semantics {
+        contentDescription="Progreso del vídeo"
+        progressBarRangeInfo=ProgressBarRangeInfo(fraction,0f..1f)
+        setProgress { target ->
+            val value=(target.coerceIn(0f,1f)*safeDuration).toLong()
+            finish(value); true
+        }
+    }.pointerInput(Unit) {
+        awaitEachGesture {
+            val down=awaitFirstDown(requireUnconsumed=false)
+            val edge=6.dp.toPx()
+            fun time(x:Float):Long {
+                val range=(size.width-2*edge).coerceAtLeast(1f)
+                return (((x-edge)/range).coerceIn(0f,1f)*total).toLong()
+            }
+            var target=time(down.position.x)
+            down.consume()
+            change(target)
+            try {
+                while(true) {
+                    val event=awaitPointerEvent()
+                    val pointer=event.changes.firstOrNull { it.id==down.id } ?: break
+                    target=time(pointer.position.x)
+                    pointer.consume()
+                    change(target)
+                    if(!pointer.pressed) break
+                }
+            } finally {
+                finish(target)
+            }
+        }
+    }) {
+        val r=6.dp.toPx()
+        val y=size.height/2f
+        val left=r
+        val right=(size.width-r).coerceAtLeast(left)
+        val x=left+(right-left)*fraction
+        drawLine(Color(0x55FFFFFF),Offset(left,y),Offset(right,y),strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
+        if(fraction>0f) drawLine(Color(0xFF2979FF),Offset(left,y),Offset(x,y),strokeWidth=3.dp.toPx(),cap=StrokeCap.Round)
+        drawCircle(Color(0xFF2979FF),radius=r,center=Offset(x,y))
+    }
+}
+
 private suspend fun shareItem(context:Context,item:Medium,heif:Boolean) {
     var uri=item.uri
     var type=item.mime.ifBlank { if(item.video)"video/mp4" else "image/jpeg" }

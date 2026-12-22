@@ -8,14 +8,15 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Álbumes, filtro Cámara, orden y tamaño de cuadrícula.
 - Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado.
 - Collage y clip MP4 de fotos, guardados localmente.
-- Temas Automático, Oscuro y Claro. Preferencias DataStore.
+- Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
+- Visor de vídeos con rotación real, modo inmersivo y barra de progreso fina.
 - Álbumes nuevos: se conserva el nombre incluso si está vacío; al añadir elementos se copian a Pictures o Movies sin borrar el original.
 - Selección de mejores fotos: sugerencia local por resolución dentro de intervalos de tres segundos; no analiza personas ni elimina imágenes.
 - HEIF opcional al compartir desde Android 9; requiere codificador compatible. Los originales permanecen intactos.
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 1.0 (1), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 1.2 (2), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -24,9 +25,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.0.apk` en `v1.0`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.2.apk` en `v1.2`.
 
-La versión 1.0 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 1.2 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

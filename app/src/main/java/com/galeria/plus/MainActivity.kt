@@ -5,6 +5,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.datastore.preferences.core.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -49,21 +53,74 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val blue = Color(0xFF2979FF)
+fun themeMode(value: String?): String = when(value) {
+    "dark", "Oscuro" -> "dark"
+    "light", "Claro" -> "light"
+    else -> "system"
+}
+fun themeLabel(value: String?): String = when(themeMode(value)) {
+    "dark" -> "Oscuro"
+    "light" -> "Claro"
+    else -> "Automático"
+}
+
 class MainActivity : ComponentActivity() {
+    var viewerActive by mutableStateOf(false)
+        private set
+
+    fun updateViewerVisibility(active: Boolean) { viewerActive = active }
+
+    @Suppress("DEPRECATION")
+    fun applySystemBars(dark: Boolean, immersive: Boolean = false) {
+        val color = if(dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        if(Build.VERSION.SDK_INT < 35) {
+            window.statusBarColor = color
+            window.navigationBarColor = color
+        }
+        if(Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        WindowCompat.getInsetsController(window,window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if(immersive) hide(WindowInsetsCompat.Type.systemBars())
+            else show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val systemDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val cachedTheme = getSharedPreferences("appearance", MODE_PRIVATE).getString("tema", "system")
+        val startupDark = when(themeMode(cachedTheme)) { "dark" -> true; "light" -> false; else -> systemDark }
+        window.setBackgroundDrawable(ColorDrawable(if(startupDark) android.graphics.Color.BLACK else android.graphics.Color.WHITE))
+        applySystemBars(startupDark)
         setContent {
-            val prefs by this.prefs.data.collectAsState(initial = emptyPreferences())
-            val dark = when(prefs[Pref.theme]) { "Oscuro" -> true; "Claro" -> false; else -> isSystemInDarkTheme() }
+            val prefState by this.prefs.data.collectAsState(initial = null)
+            val systemIsDark = isSystemInDarkTheme()
+            val mode = themeMode(prefState?.get(Pref.theme) ?: if(prefState == null) cachedTheme else "system")
+            val dark = when(mode) { "dark" -> true; "light" -> false; else -> systemIsDark }
+            val preferences = prefState
             SideEffect {
-                WindowCompat.getInsetsController(window,window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
+                window.setBackgroundDrawable(ColorDrawable(if(dark) android.graphics.Color.BLACK else android.graphics.Color.WHITE))
+                if(!viewerActive) applySystemBars(dark)
+            }
+            LaunchedEffect(preferences != null, preferences?.get(Pref.theme)) {
+                if(preferences != null) {
+                    val canonical = themeMode(preferences[Pref.theme])
+                    getSharedPreferences("appearance", MODE_PRIVATE).edit().putString("tema", canonical).apply()
+                    if(preferences[Pref.theme] != canonical) this@MainActivity.prefs.edit { it[Pref.theme] = canonical }
                 }
             }
             val scheme = if(dark) darkColorScheme(primary=blue,onPrimary=Color.White,background=Color.Black,surface=Color(0xFF252728),surfaceVariant=Color(0xFF1F1F1F),onBackground=Color.White,onSurface=Color.White,onSurfaceVariant=Color(0xFF9E9E9E)) else lightColorScheme(primary=blue,onPrimary=Color.White,background=Color.White,surface=Color(0xFFF2F2F2),surfaceVariant=Color(0xFFF2F2F2),onBackground=Color.Black,onSurface=Color.Black,onSurfaceVariant=Color(0xFF616161))
-            MaterialTheme(colorScheme=scheme) { Gallery(prefs) }
+            MaterialTheme(colorScheme=scheme) {
+                // Esperar la primera lectura real de DataStore antes de mostrar la galería.
+                if(preferences != null) Gallery(preferences)
+                else Box(Modifier.fillMaxSize().background(scheme.background))
+            }
         }
     }
 }
