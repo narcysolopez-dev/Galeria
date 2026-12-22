@@ -26,14 +26,16 @@ gradle :app:assembleRelease
 
 El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.0.apk` en `v1.0`.
 
-Antes de publicar, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
+La versión 1.0 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+
+Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 
 - `KEYSTORE_BASE64`: archivo JKS/PKCS12 de producción codificado en Base64.
 - `KEYSTORE_PASSWORD`
 - `KEY_ALIAS`
 - `KEY_PASSWORD`
 
-Conservar una copia segura del mismo almacén de claves para las actualizaciones. Nunca incluir la clave privada en Git. El workflow no publicará un APK sin firma de producción. Para firmar localmente, establecer las mismas variables de contraseña y alias, y `KEYSTORE_PATH` con la ruta absoluta del almacén.
+Conservar una copia segura del mismo almacén de claves para las actualizaciones. Nunca incluir la clave privada en Git. Si no se configuran los cuatro secretos, el workflow usa una clave temporal y verifica la firma del APK antes de publicarlo. Para firmar localmente, establecer las mismas variables de contraseña y alias, y `KEYSTORE_PATH` con la ruta absoluta del almacén.
 
 El logo proviene de la imagen suministrada para este proyecto; se utiliza como icono adaptativo sobre fondo blanco y en las densidades estándar.
 
