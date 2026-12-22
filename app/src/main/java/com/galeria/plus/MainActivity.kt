@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val scheme = if(dark) darkColorScheme(primary=blue,onPrimary=Color.White,background=Color.Black,surface=Color(0xFF252728),surfaceVariant=Color(0xFF1F1F1F),onBackground=Color.White,onSurface=Color.White,onSurfaceVariant=Color(0xFF9E9E9E)) else lightColorScheme(primary=blue,onPrimary=Color.White,background=Color.White,surface=Color(0xFFF2F2F2),surfaceVariant=Color(0xFFF2F2F2),onBackground=Color.Black,onSurface=Color.Black,onSurfaceVariant=Color(0xFF616161))
-            MaterialTheme(colorScheme=scheme) {
+            MaterialTheme(colorScheme=scheme,typography=GalleryTypography) {
                 // Esperar la primera lectura real de DataStore antes de mostrar la galería.
                 if(preferences != null) Gallery(preferences)
                 else Box(Modifier.fillMaxSize().background(scheme.background))
@@ -275,7 +275,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                                             Icon(Icons.Default.Folder,null,tint=blue,modifier=Modifier.size(28.dp))
                                             Column(Modifier.weight(1f).padding(start=14.dp)) {
-                                                Text(entry.name,fontWeight=FontWeight.Medium,fontSize=16.sp)
+                                                Text(entry.name,fontWeight=FontWeight.Medium,fontSize=15.sp)
                                                 if(entry.path.isNotBlank()) Text(entry.path,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=12.sp)
                                                 Text("${entry.reason} · ${entry.media.size} elementos",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
                                             }
@@ -311,7 +311,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                             Row(Modifier.weight(1f),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                                 listOf("Fotos","Álbumes").forEachIndexed { i,title ->
                                     Column(Modifier.clickable { scope.launch { pages.animateScrollToPage(i) } }.padding(horizontal=14.dp,vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                        Text(title,fontSize=19.sp,fontWeight=if(pages.currentPage==i) FontWeight.SemiBold else FontWeight.Normal,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
+                                        Text(title,fontSize=17.sp,fontWeight=if(pages.currentPage==i) FontWeight.Medium else FontWeight.Normal,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
                                         Spacer(Modifier.height(5.dp))
                                         Box(Modifier.width(25.dp).height(3.dp).clip(CircleShape).background(if(pages.currentPage==i) blue else Color.Transparent))
                                     }
@@ -321,7 +321,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                 IconButton({menu=true}) { Icon(Icons.Default.MoreVert,"Más opciones") }
                                 DropdownMenu(expanded=menu,onDismissRequest={menu=false},shape=RoundedCornerShape(18.dp),containerColor=MaterialTheme.colorScheme.surface) {
                                     listOf("Collage","Clip","Ordenar y ver","Crear un álbum","Ajustes").forEach { name ->
-                                        DropdownMenuItem(text={Text(name)},onClick={menu=false; when(name) { "Ajustes" -> settingsOpen=true; "Collage","Clip" -> startAction(name); "Crear un álbum" -> {albumName="";dialog=name}; else -> dialog=name }})
+                                        DropdownMenuItem(text={Text(name,fontSize=15.sp,fontWeight=FontWeight.Normal)},onClick={menu=false; when(name) { "Ajustes" -> settingsOpen=true; "Collage","Clip" -> startAction(name); "Crear un álbum" -> {albumName="";dialog=name}; else -> dialog=name }})
                                     }
                                 }
                             }
@@ -345,10 +345,10 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                 } else Box(Modifier.fillMaxSize()) {
                                     LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(start=12.dp,end=12.dp,bottom=92.dp,top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                         items(main) { AlbumCard(it,loader){albumOpen=it} }
-                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Mis álbumes",fontWeight=FontWeight.SemiBold,fontSize=19.sp,modifier=Modifier.padding(top=12.dp)) }
+                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Mis álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
                                         if(mine.isEmpty()) item(span={GridItemSpan(maxLineSpan)}){Text("Aún no hay álbumes creados",color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)}
                                         items(mine) { AlbumCard(it,loader){albumOpen=it} }
-                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Más álbumes",fontWeight=FontWeight.SemiBold,fontSize=19.sp,modifier=Modifier.padding(top=12.dp)) }
+                                        item(span={GridItemSpan(maxLineSpan)}) { Text("Más álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
                                         items(more) { AlbumCard(it,loader){albumOpen=it} }
                                         item(span={GridItemSpan(maxLineSpan)}) {
                                             Column(Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=4.dp)) {
@@ -385,7 +385,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         "Ordenar y ver" -> AlertDialog(onDismissRequest={dialog=null},title={Text("Ordenar y ver")},text={Column {
             listOf(true to "Más recientes primero",false to "Más antiguas primero").forEach { (v,label) -> Row(Modifier.fillMaxWidth().clickable{update(Pref.order,v)},verticalAlignment=Alignment.CenterVertically){RadioButton((settings[Pref.order]!=false)==v,{update(Pref.order,v)});Text(label)} }
             Text("Columnas",modifier=Modifier.padding(top=12.dp))
-            Row { (3..5).forEach { n -> TextButton({update(Pref.columns,n)}){Text(n.toString(),fontWeight=if(cols==n)FontWeight.Bold else FontWeight.Normal)} } }
+            Row { (3..5).forEach { n -> TextButton({update(Pref.columns,n)}){Text(n.toString(),fontWeight=if(cols==n)FontWeight.Medium else FontWeight.Normal)} } }
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
@@ -393,7 +393,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     if(items.isEmpty()) EmptyAlbumMessage(emptyMessage)
     else LazyVerticalGrid(GridCells.Fixed(cols),contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         items.groupBy { it.day }.forEach { (day,media) ->
-            item(span={GridItemSpan(maxLineSpan)}) { Text(dayLabel(day),modifier=Modifier.padding(start=12.dp,top=14.dp,bottom=8.dp),fontWeight=FontWeight.SemiBold,fontSize=15.sp) }
+            item(span={GridItemSpan(maxLineSpan)}) { Text(dayLabel(day),modifier=Modifier.padding(start=12.dp,top=14.dp,bottom=8.dp),fontWeight=FontWeight.Medium,fontSize=15.sp) }
             items(media,key={it.uri.toString()}) { item ->
                 Box(Modifier.aspectRatio(1f).clickable{onClick(item)}) {
                     Thumbnail(item,loader,Modifier.fillMaxSize())
@@ -429,7 +429,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         Box(Modifier.size(38.dp).clip(RoundedCornerShape(11.dp)).background(blue.copy(alpha=.12f)),contentAlignment=Alignment.Center) {
             Icon(icon,null,tint=blue,modifier=Modifier.size(23.dp))
         }
-        Text(title,modifier=Modifier.weight(1f).padding(start=14.dp,end=8.dp),fontSize=16.sp,fontWeight=FontWeight.Medium)
+        Text(title,modifier=Modifier.weight(1f).padding(start=14.dp,end=8.dp),fontSize=15.sp,fontWeight=FontWeight.Medium)
         Icon(Icons.Default.KeyboardArrowRight,null,tint=Color(0xFF8E8E93),modifier=Modifier.size(22.dp))
     }
 }

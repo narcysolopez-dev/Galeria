@@ -39,7 +39,7 @@ private val sectionGray = Color(0xFF8E8E93)
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically) {
             IconButton(back){ Icon(Icons.AutoMirrored.Filled.ArrowBack,"Volver") }
-            Text("Galería",fontSize=23.sp,fontWeight=FontWeight.SemiBold,modifier=Modifier.padding(start=8.dp))
+            Text("Galería",fontSize=21.sp,fontWeight=FontWeight.Medium,modifier=Modifier.padding(start=8.dp))
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Heading("APARIENCIA")
@@ -66,12 +66,12 @@ private val sectionGray = Color(0xFF8E8E93)
         Dialog(onDismissRequest={dialog=""}) {
             Surface(shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surface,modifier=Modifier.widthIn(max=340.dp)) {
                 Column(Modifier.padding(vertical=12.dp)) {
-                    Text(if(theme)"Tema" else "Duración de diapositivas",fontWeight=FontWeight.SemiBold,fontSize=19.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp))
+                    Text(if(theme)"Tema" else "Duración de diapositivas",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(horizontal=20.dp,vertical=8.dp))
                     options.forEach { (value,label) ->
                         val chosen=value==current
                         val select={if(theme)set(Pref.theme,value) else set(Pref.seconds,value.toInt()); dialog=""}
                         Row(Modifier.fillMaxWidth().heightIn(min=48.dp).selectable(chosen,role=Role.RadioButton,onClick=select).padding(horizontal=20.dp),verticalAlignment=Alignment.CenterVertically) {
-                            Text(label,modifier=Modifier.weight(1f),color=if(chosen)settingsBlue else MaterialTheme.colorScheme.onSurface,fontSize=16.sp)
+                            Text(label,modifier=Modifier.weight(1f),color=if(chosen)settingsBlue else MaterialTheme.colorScheme.onSurface,fontSize=15.sp)
                             if(chosen) Box(Modifier.size(18.dp).border(2.dp,settingsBlue,CircleShape),contentAlignment=Alignment.Center){Box(Modifier.size(8.dp).background(settingsBlue,CircleShape))}
                             else Box(Modifier.size(18.dp).border(1.dp,sectionGray,CircleShape))
                         }
@@ -89,7 +89,7 @@ private val sectionGray = Color(0xFF8E8E93)
 
 @Composable private fun SwitchRow(title:String,checked:Boolean,dark:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=58.dp).toggleable(value=checked,role=Role.Switch,onValueChange=change).padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(title,Modifier.weight(1f).padding(end=16.dp),fontSize=16.sp)
+        Text(title,Modifier.weight(1f).padding(end=16.dp),fontSize=15.sp)
         val x by animateDpAsState(if(checked)20.dp else 3.dp,label="switch")
         Box(Modifier.width(44.dp).height(26.dp).background(if(checked)settingsBlue else if(dark)Color(0xFF3B3B3E) else Color(0xFFC5C5CA),CircleShape)) {
             Box(Modifier.align(Alignment.CenterStart).offset(x=x).size(21.dp).background(Color.White,CircleShape))
@@ -98,7 +98,7 @@ private val sectionGray = Color(0xFF8E8E93)
 }
 @Composable private fun ChoiceRow(title:String,value:String,click:()->Unit){
     Row(Modifier.fillMaxWidth().heightIn(min=58.dp).clickable(onClick=click).padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(title,Modifier.weight(1f).padding(end=8.dp),fontSize=16.sp)
+        Text(title,Modifier.weight(1f).padding(end=8.dp),fontSize=15.sp)
         Text(value,color=sectionGray,fontSize=14.sp,modifier=Modifier.padding(end=5.dp))
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight,null,tint=sectionGray,modifier=Modifier.size(20.dp))
     }

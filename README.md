@@ -11,6 +11,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
 - Visor de vídeos con rotación real, modo inmersivo, barra de progreso fina y salto de 10 segundos en cada dirección.
 - Gestos de vídeo acumulativos de 5 segundos por toque rápido después del primero; una sola acción de rotación abajo.
+- Tipografía más ligera, acciones de foto de 22 dp y papelera con la confirmación del sistema (Android 11 o posterior).
 - Visor de fotos con fecha y hora, favoritos locales, papelera, ajuste y marca de agua como copia, fondo de pantalla, renombrado, detalles y acceso opcional a Google Lens si está disponible.
 - Álbumes principales y álbumes creados por el usuario; Más álbumes muestra Facebook_24, Pictures, Descargas y Otros álbumes (Facebook) si existen. Las demás carpetas siguen disponibles en Fotos.
 - Retrato y Selfies: clasificación local por nombres de archivos/carpetas; no reconoce rostros. Elementos eliminados consulta la papelera visible de MediaStore (Android 11+); Álbumes redundantes muestra álbumes creados vacíos y nombres iguales en rutas distintas, sin borrar nada.
@@ -20,7 +21,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 1.4 (4), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 1.5 (5), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -29,9 +30,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.4.apk` en `v1.4`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.5.apk` en `v1.5`.
 
-La versión 1.4 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 1.5 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

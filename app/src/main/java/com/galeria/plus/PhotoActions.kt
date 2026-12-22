@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
@@ -95,7 +95,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                 if(request.operation=="rename") onRenamed(changeName(context,item,request.name))
                 else { deletePhoto(context,item);onDeleted() }
             }
-        } else if(request!=null) notice("Operación cancelada")
+        } else if(request?.operation=="rename") notice("Operación cancelada")
     }
     fun requestWrite(request:PendingWrite,sender:IntentSender) {
         pending=request
@@ -146,25 +146,25 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
         if(more) {
             Column(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E),RoundedCornerShape(topStart=22.dp,topEnd=22.dp)).heightIn(max=440.dp).verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
                 listOf("Añadir al álbum","Ajustar","Marca de agua protectora","Establecer como fondo de pantalla","Iniciar presentación de diapositivas","Renombrar","Google Lens","Detalles").forEach { label ->
-                    Row(Modifier.fillMaxWidth().clickable(enabled=!busy){openAction(label)}.heightIn(min=48.dp).padding(horizontal=24.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                        Text(label,color=Color.White,fontSize=16.sp)
+                    Row(Modifier.fillMaxWidth().clickable(enabled=!busy){openAction(label)}.heightIn(min=48.dp).padding(horizontal=24.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(label,color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Normal,lineHeight=20.sp)
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal=10.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically) {
             PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.IosShare,"Compartir",action=share)
             PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.Edit,"Editar"){openAction("Ajustar")}
-            PhotoActionButton(Modifier.weight(1f),busy,if(favored)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else Color.White) {
+            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.FavoriteBorder,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else Color.White) {
                 runLocal {context.prefs.edit { p -> val favorites=p[Pref.favorites].orEmpty();p[Pref.favorites]=if(item.uri.toString() in favorites) favorites-item.uri.toString() else favorites+item.uri.toString() }}
             }
-            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.DeleteOutline,"Eliminar"){onMore(false);dialog="delete"}
+            PhotoActionButton(Modifier.weight(1f),busy || pending!=null,Icons.Outlined.DeleteOutline,"Eliminar"){onMore(false);remove()}
             PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.MoreHoriz,"Más",if(more)Color(0xFF2979FF) else Color.White,ring=true){onMore(!more)}
         }
     }
     if(dialog.isNotEmpty()) {
         val title=when(dialog) {
-            "album"->"Añadir al álbum";"rename"->"Renombrar";"delete"->"Eliminar foto";"wallpaper"->"Establecer como fondo de pantalla"
+            "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
             "adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
         }
         val safeName=input.trim().isNotEmpty() && input.trim() !in listOf(".","..") && input.none{it=='/'||it=='\\'||it.isISOControl()}
@@ -180,7 +180,6 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                         }
                         OutlinedTextField(value=input,onValueChange={input=it},label={Text(if(dialog=="watermark")"Texto de la marca" else "Nombre")},singleLine=true)
                     }
-                    "delete" -> Text(if(Build.VERSION.SDK_INT>=30 && !item.trashed) "¿Mover esta foto a Elementos eliminados?" else "¿Eliminar esta foto definitivamente?")
                     "wallpaper" -> Text("¿Usar esta foto como fondo de la pantalla de inicio?")
                     "adjust" -> {
                         Text("Gira la imagen y guarda una copia. La foto original no se modifica.")
@@ -199,7 +198,6 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                 when(action) {
                     "album" -> runLocal {copyToAlbum(context,item,value);context.prefs.edit{it[Pref.albums]=it[Pref.albums].orEmpty()+value};notice("Foto añadida al álbum")}
                     "rename" -> rename(value+item.name.substringAfterLast('.', "").let{if(it.isEmpty()||it==item.name)"" else ".$it"})
-                    "delete" -> remove()
                     "wallpaper" -> runLocal {
                         withContext(Dispatchers.IO) {
                             val manager=WallpaperManager.getInstance(context)
@@ -210,7 +208,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                     }
                     "adjust","watermark" -> runLocal {saveEditedPhoto(context,item,if(action=="adjust")rotation else 0,if(action=="watermark")value else "");notice("Copia guardada en Galería")}
                 }
-            }){Text(if(dialog=="delete")"Eliminar" else if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark")"Guardar copia" else "Aceptar")}
+            }){Text(if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark")"Guardar copia" else "Aceptar")}
         },dismissButton={if(dialog!="details")TextButton({dialog=""}){Text("Cancelar")}})
     }
 }
@@ -219,7 +217,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
 private fun PhotoActionButton(modifier:Modifier,busy:Boolean,icon:ImageVector,label:String,tint:Color=Color.White,ring:Boolean=false,action:()->Unit) {
     Box(modifier,contentAlignment=Alignment.Center) {
         IconButton(enabled=!busy,onClick=action) {
-            Icon(icon,label,tint=tint,modifier=Modifier.size(26.dp).then(if(ring) Modifier.border(1.6.dp,tint,CircleShape).padding(3.dp) else Modifier))
+            Icon(icon,label,tint=tint,modifier=Modifier.size(22.dp).then(if(ring) Modifier.border(1.2.dp,tint,CircleShape).padding(2.dp) else Modifier))
         }
     }
 }

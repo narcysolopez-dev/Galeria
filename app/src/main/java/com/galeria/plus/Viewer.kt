@@ -131,7 +131,7 @@ import java.io.File
                         Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                     } else {
-                        Text(photoDate(selected.date),color=Color.White,fontSize=19.sp)
+                        Text(photoDate(selected.date),color=Color.White,fontSize=17.sp)
                         Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
                     }
                 }
@@ -238,15 +238,15 @@ import java.io.File
         }
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
         if(controls && !error) {
-            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(40.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(onClick={jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
-                    Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color.White,modifier=Modifier.size(29.dp))
+                    Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
                 IconButton(onClick={if(player.isPlaying)player.pause() else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
                 }
                 IconButton(onClick={jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
-                    Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color.White,modifier=Modifier.size(29.dp))
+                    Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
             }
         }
