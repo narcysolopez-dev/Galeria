@@ -85,12 +85,16 @@ import java.io.File
     val original=items[pager.currentPage]
     val selected=original.copy(name=renamed[original.uri.toString()] ?: original.name)
     val playback=selected.video && playingUri==selected.uri
-    val latestThemeDark by rememberUpdatedState(MaterialTheme.colorScheme.background==Color.Black)
+    val headerBackground=MaterialTheme.colorScheme.background
+    val headerForeground=MaterialTheme.colorScheme.onBackground
+    val headerDark=headerBackground==Color.Black
+    val headerTime=if(headerDark)Color(0xFFA0A0A5) else Color(0xFF616161)
+    val latestThemeDark by rememberUpdatedState(headerDark)
     var landscape by rememberSaveable { mutableStateOf(false) }
     fun rotate(toLandscape:Boolean) {
         landscape=toLandscape
         activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        activity.applySystemBars(dark=true,immersive=toLandscape)
+        activity.applySystemBars(dark=headerDark,immersive=toLandscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark)
     }
     fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
     fun toggleVideoControls() {more=false;controls=!controls;resetVideoTimer()}
@@ -115,7 +119,7 @@ import java.io.File
             activity.applySystemBars(dark=latestThemeDark,immersive=false)
         }
     }
-    SideEffect { activity.applySystemBars(dark=true,immersive=landscape || (selected.video && !controls),navigationDark=selected.video || !controls || latestThemeDark) }
+    SideEffect { activity.applySystemBars(dark=headerDark,immersive=landscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;controls=true;resetVideoTimer();if(landscape) rotate(false) }
     LaunchedEffect(playback,isPlaying,controls,lastInteractionTime,scrubbing) {
         if(playback && isPlaying && controls && !scrubbing) {
@@ -155,14 +159,19 @@ import java.io.File
                 }
             } else ZoomPhoto(item,loader,{if(slideshow){slideshow=false;controls=true}else controls=!controls},{ if(pager.currentPage==index) zoomed=it })
         }
+        // Android 15 dibuja los indicadores sobre la ventana: mantener su fondo
+        // temático incluso al ocultar la cortina de una foto (no en modo inmersivo).
+        if(!selected.video && !landscape) Box(
+            Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(headerBackground)
+        )
         AnimatedVisibility(visible=controls,modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth(),enter=fadeIn(tween(150)),exit=fadeOut(tween(150))) {
-            Row(Modifier.fillMaxWidth().background(Color(0xFF111111)).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
-                IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
+            Row(Modifier.fillMaxWidth().background(headerBackground).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
+                IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=headerForeground)}
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
-                    Text(photoDate(selected.date),color=Color.White,fontSize=17.sp)
-                    Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
+                    Text(photoDate(selected.date),color=headerForeground,fontSize=17.sp)
+                    Text(photoTime(selected.date),color=headerTime,fontSize=13.sp)
                 }
-                if(playback) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=Color.White) }
+                if(playback) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=headerForeground) }
             }
         }
         if(!playback) {

@@ -84,9 +84,9 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingWrite?>(null) }
     val favored=item.uri.toString() in settings[Pref.favorites].orEmpty()
-    val dark=item.video || MaterialTheme.colorScheme.background==Color.Black
-    val barColor=if(dark)Color.Black else Color.White
-    val idleIcon=if(dark)photoIconGray else Color(0xFF535359)
+    val barColor=MaterialTheme.colorScheme.background
+    val dark=barColor==Color.Black
+    val idleIcon=if(dark)photoIconGray else Color(0xFF222222)
     fun runLocal(action:suspend ()->Unit) {
         if(busy)return
         busy=true
@@ -169,7 +169,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(56.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(70.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
             PhotoActionButton(Modifier,busy,R.drawable.photo_share,"Compartir",tint=idleIcon,action=share)
             PhotoActionButton(Modifier,busy,if(item.video)R.drawable.video_trim else R.drawable.photo_edit,if(item.video)"Recortar vídeo" else "Editar",tint=idleIcon){openAction(if(item.video)"Recortar vídeo" else "Ajustar")}
             PhotoActionButton(Modifier,busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else idleIcon) {
