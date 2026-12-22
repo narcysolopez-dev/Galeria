@@ -1,0 +1,263 @@
+package com.galeria.plus
+
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.app.WallpaperManager
+import android.content.ClipData
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
+import android.content.IntentSender
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
+
+private val spanish=Locale("es")
+fun photoDate(ms:Long):String {
+    val d=Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    return "${d.dayOfMonth} de ${d.month.getDisplayName(TextStyle.FULL,spanish).replaceFirstChar { it.titlecase(spanish) }} de ${d.year}"
+}
+fun photoTime(ms:Long):String=Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm",spanish))
+
+private data class PendingWrite(val operation:String,val name:String="",val automatic:Boolean=false)
+private suspend fun changeName(context:Context,item:Medium,name:String)=withContext(Dispatchers.IO) {
+    val resolver=context.contentResolver
+    check(resolver.update(item.uri,ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME,name) },null,null)>0) { "No se pudo renombrar" }
+    resolver.query(item.uri,arrayOf(OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else name } ?: name
+}
+private suspend fun deletePhoto(context:Context,item:Medium)=withContext(Dispatchers.IO) {
+    check(context.contentResolver.delete(item.uri,null,null)>0) { "No se pudo eliminar" }
+}
+private fun writePermission(context:Context,item:Medium,error:SecurityException):IntentSender? =
+    if(Build.VERSION.SDK_INT>=30) MediaStore.createWriteRequest(context.contentResolver,listOf(item.uri)).intentSender
+    else if(Build.VERSION.SDK_INT>=29 && error is RecoverableSecurityException) error.userAction.actionIntent.intentSender else null
+
+@Composable
+fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,modifier:Modifier=Modifier,onMore:(Boolean)->Unit,
+                 share:()->Unit,onSlideshow:()->Unit,onRenamed:(String)->Unit,onDeleted:()->Unit,notice:(String)->Unit) {
+    val context=LocalContext.current
+    val scope=rememberCoroutineScope()
+    var dialog by remember { mutableStateOf("") }
+    var input by remember { mutableStateOf("") }
+    var rotation by remember { mutableIntStateOf(0) }
+    var details by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<PendingWrite?>(null) }
+    val favored=item.uri.toString() in settings[Pref.favorites].orEmpty()
+    fun runLocal(action:suspend ()->Unit) {
+        if(busy)return
+        busy=true
+        scope.launch {
+            try { action() }
+            catch(e:kotlinx.coroutines.CancellationException){throw e}
+            catch(e:Exception){notice(e.message?.takeIf{it.length<120} ?: "No se pudo realizar la acción")}
+            finally { busy=false }
+        }
+    }
+    val resultLauncher=rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val request=pending;pending=null
+        if(request!=null && result.resultCode==Activity.RESULT_OK) {
+            if(request.automatic) onDeleted()
+            else runLocal {
+                if(request.operation=="rename") onRenamed(changeName(context,item,request.name))
+                else { deletePhoto(context,item);onDeleted() }
+            }
+        } else if(request!=null) notice("Operación cancelada")
+    }
+    fun requestWrite(request:PendingWrite,sender:IntentSender) {
+        pending=request
+        try { resultLauncher.launch(IntentSenderRequest.Builder(sender).build()) }
+        catch(e:Exception) { pending=null;throw e }
+    }
+    fun rename(name:String) = runLocal {
+        try { onRenamed(changeName(context,item,name)) }
+        catch(e:SecurityException) {
+            val sender=writePermission(context,item,e) ?: throw IllegalStateException("No hay permiso para renombrar")
+            requestWrite(PendingWrite("rename",name),sender)
+        }
+    }
+    fun remove() = runLocal {
+        if(Build.VERSION.SDK_INT>=30) {
+            val request=if(item.trashed) MediaStore.createDeleteRequest(context.contentResolver,listOf(item.uri))
+                        else MediaStore.createTrashRequest(context.contentResolver,listOf(item.uri),true)
+            requestWrite(PendingWrite("delete",automatic=true),request.intentSender)
+        } else {
+            try { deletePhoto(context,item);onDeleted() }
+            catch(e:SecurityException) {
+                val sender=writePermission(context,item,e) ?: throw IllegalStateException("No hay permiso para eliminar")
+                requestWrite(PendingWrite("delete"),sender)
+            }
+        }
+    }
+    fun openAction(label:String) {
+        onMore(false)
+        when(label) {
+            "Añadir al álbum" -> {input="";dialog="album"}
+            "Ajustar" -> {rotation=0;dialog="adjust"}
+            "Marca de agua protectora" -> {input="";dialog="watermark"}
+            "Establecer como fondo de pantalla" -> dialog="wallpaper"
+            "Iniciar presentación de diapositivas" -> onSlideshow()
+            "Renombrar" -> {input=item.name.substringBeforeLast('.',item.name);dialog="rename"}
+            "Google Lens" -> if(!openLens(context,item)) notice("Google Lens no está disponible en este dispositivo")
+            "Detalles" -> runLocal {
+                details=withContext(Dispatchers.IO) {
+                    val bytes=context.contentResolver.query(item.uri,arrayOf(OpenableColumns.SIZE),null,null,null)?.use { if(it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+                    val path=if(Build.VERSION.SDK_INT>=29) (if(item.volume=="external_primary"||item.volume.isEmpty()) "Almacenamiento interno/" else "${item.volume}/")+item.path.trimEnd('/')+"/"+item.name else item.path
+                    "Nombre: ${item.name}\n\nRuta: $path\n\nTamaño: ${bytes?.let{android.text.format.Formatter.formatFileSize(context,it)} ?: "Desconocido"}\n\nResolución: ${item.width} × ${item.height}\n\nFecha: ${photoDate(item.date)} · ${photoTime(item.date)}"
+                }
+                dialog="details"
+            }
+        }
+    }
+    if(visible) Column(modifier.fillMaxWidth()) {
+        if(more) {
+            Column(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E),RoundedCornerShape(topStart=22.dp,topEnd=22.dp)).heightIn(max=440.dp).verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
+                listOf("Añadir al álbum","Ajustar","Marca de agua protectora","Establecer como fondo de pantalla","Iniciar presentación de diapositivas","Renombrar","Google Lens","Detalles").forEach { label ->
+                    Row(Modifier.fillMaxWidth().clickable(enabled=!busy){openAction(label)}.heightIn(min=48.dp).padding(horizontal=24.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                        Text(label,color=Color.White,fontSize=16.sp)
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Color.Black).navigationBarsPadding().padding(horizontal=10.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
+            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.IosShare,"Compartir",action=share)
+            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.Edit,"Editar"){openAction("Ajustar")}
+            PhotoActionButton(Modifier.weight(1f),busy,if(favored)Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else Color.White) {
+                runLocal {context.prefs.edit { p -> val favorites=p[Pref.favorites].orEmpty();p[Pref.favorites]=if(item.uri.toString() in favorites) favorites-item.uri.toString() else favorites+item.uri.toString() }}
+            }
+            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.DeleteOutline,"Eliminar"){onMore(false);dialog="delete"}
+            PhotoActionButton(Modifier.weight(1f),busy,Icons.Outlined.MoreHoriz,"Más",if(more)Color(0xFF2979FF) else Color.White,ring=true){onMore(!more)}
+        }
+    }
+    if(dialog.isNotEmpty()) {
+        val title=when(dialog) {
+            "album"->"Añadir al álbum";"rename"->"Renombrar";"delete"->"Eliminar foto";"wallpaper"->"Establecer como fondo de pantalla"
+            "adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
+        }
+        val safeName=input.trim().isNotEmpty() && input.trim() !in listOf(".","..") && input.none{it=='/'||it=='\\'||it.isISOControl()}
+        AlertDialog(onDismissRequest={dialog=""},title={Text(title)},text={
+            Column(Modifier.heightIn(max=350.dp).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                when(dialog) {
+                    "album","rename","watermark" -> {
+                        if(dialog=="album") {
+                            Text("Se guardará una copia sin modificar la foto original.")
+                            settings[Pref.albums].orEmpty().sorted().forEach { album ->
+                                Text(album,Modifier.fillMaxWidth().clickable{input=album}.padding(vertical=7.dp),color=MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        OutlinedTextField(value=input,onValueChange={input=it},label={Text(if(dialog=="watermark")"Texto de la marca" else "Nombre")},singleLine=true)
+                    }
+                    "delete" -> Text(if(Build.VERSION.SDK_INT>=30 && !item.trashed) "¿Mover esta foto a Elementos eliminados?" else "¿Eliminar esta foto definitivamente?")
+                    "wallpaper" -> Text("¿Usar esta foto como fondo de la pantalla de inicio?")
+                    "adjust" -> {
+                        Text("Gira la imagen y guarda una copia. La foto original no se modifica.")
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            IconButton({rotation=(rotation+270)%360}){Icon(Icons.Outlined.RotateLeft,"Girar a la izquierda")}
+                            Text("$rotation°")
+                            IconButton({rotation=(rotation+90)%360}){Icon(Icons.Outlined.RotateRight,"Girar a la derecha")}
+                        }
+                    }
+                    "details" -> Text(details)
+                }
+            }
+        },confirmButton={
+            TextButton(enabled=when(dialog){"album","rename"->safeName;"watermark"->input.isNotBlank();else->true},onClick={
+                val action=dialog;val value=input.trim();dialog=""
+                when(action) {
+                    "album" -> runLocal {copyToAlbum(context,item,value);context.prefs.edit{it[Pref.albums]=it[Pref.albums].orEmpty()+value};notice("Foto añadida al álbum")}
+                    "rename" -> rename(value+item.name.substringAfterLast('.', "").let{if(it.isEmpty()||it==item.name)"" else ".$it"})
+                    "delete" -> remove()
+                    "wallpaper" -> runLocal {
+                        withContext(Dispatchers.IO) {
+                            val manager=WallpaperManager.getInstance(context)
+                            check(manager.isWallpaperSupported && manager.isSetWallpaperAllowed){"No está permitido cambiar el fondo"}
+                            val b=bitmap(context,item.uri,4096)
+                            try{manager.setBitmap(b,null,true,WallpaperManager.FLAG_SYSTEM)}finally{b.recycle()}
+                        };notice("Fondo de pantalla establecido")
+                    }
+                    "adjust","watermark" -> runLocal {saveEditedPhoto(context,item,if(action=="adjust")rotation else 0,if(action=="watermark")value else "");notice("Copia guardada en Galería")}
+                }
+            }){Text(if(dialog=="delete")"Eliminar" else if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark")"Guardar copia" else "Aceptar")}
+        },dismissButton={if(dialog!="details")TextButton({dialog=""}){Text("Cancelar")}})
+    }
+}
+
+@Composable
+private fun PhotoActionButton(modifier:Modifier,busy:Boolean,icon:ImageVector,label:String,tint:Color=Color.White,ring:Boolean=false,action:()->Unit) {
+    Box(modifier,contentAlignment=Alignment.Center) {
+        IconButton(enabled=!busy,onClick=action) {
+            Icon(icon,label,tint=tint,modifier=Modifier.size(26.dp).then(if(ring) Modifier.border(1.6.dp,tint,CircleShape).padding(3.dp) else Modifier))
+        }
+    }
+}
+
+private suspend fun saveEditedPhoto(context:Context,item:Medium,rotation:Int,watermark:String)=withContext(Dispatchers.IO) {
+    val source=bitmap(context,item.uri,4096)
+    var output=source
+    try {
+        if(rotation!=0) output=Bitmap.createBitmap(source,0,0,source.width,source.height,Matrix().apply{postRotate(rotation.toFloat())},true)
+        if(watermark.isNotBlank()) {
+            val copy=output.copy(Bitmap.Config.ARGB_8888,true)
+            if(output!==source)output.recycle()
+            output=copy
+            val canvas=Canvas(output)
+            val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply {color=android.graphics.Color.WHITE;alpha=115;textSize=(minOf(output.width,output.height)/16f).coerceAtLeast(16f);setShadowLayer(2f,1f,1f,android.graphics.Color.BLACK)}
+            canvas.save();canvas.rotate(-25f,output.width/2f,output.height/2f)
+            val stepX=(paint.measureText(watermark)+paint.textSize*3).coerceAtLeast(1f)
+            val stepY=(paint.textSize*4).toInt().coerceAtLeast(1)
+            for(y in -output.height/2..output.height*3/2 step stepY) {
+                var x=-output.width/2f
+                while(x<output.width*1.5f){canvas.drawText(watermark,x,y.toFloat(),paint);x+=stepX}
+            }
+            canvas.restore()
+        }
+        saveMedia(context,"Galeria_${System.currentTimeMillis()}.jpg","image/jpeg","Galería"){check(output.compress(Bitmap.CompressFormat.JPEG,95,it))}
+    }finally{if(output!==source)output.recycle();source.recycle()}
+}
+
+private fun openLens(context:Context,item:Medium):Boolean {
+    fun intent(pkg:String)=Intent(Intent.ACTION_SEND).apply {
+        setPackage(pkg);type=item.mime.ifBlank{"image/*"};putExtra(Intent.EXTRA_STREAM,item.uri)
+        clipData=ClipData.newRawUri(item.name,item.uri);addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    return try {
+        val lens=intent("com.google.ar.lens")
+        val google=intent("com.google.android.googlequicksearchbox")
+        val candidate=context.packageManager.queryIntentActivities(lens,0).firstOrNull()?.let{lens.setClassName(it.activityInfo.packageName,it.activityInfo.name)}
+            ?:context.packageManager.queryIntentActivities(google,0).firstOrNull{it.activityInfo.name.contains("lens",true)||it.loadLabel(context.packageManager).contains("Lens",true)}?.let{google.setClassName(it.activityInfo.packageName,it.activityInfo.name)}
+        if(candidate==null) false else {context.startActivity(candidate);true}
+    }catch(_:Exception){false}
+}

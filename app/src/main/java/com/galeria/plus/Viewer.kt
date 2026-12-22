@@ -5,6 +5,12 @@ import android.content.pm.ActivityInfo
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
+import android.view.ViewConfiguration
+import kotlinx.coroutines.Job
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -68,7 +74,10 @@ import java.io.File
     var sharing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
-    val selected=items[pager.currentPage]
+    var more by remember { mutableStateOf(false) }
+    val renamed=remember { mutableStateMapOf<String,String>() }
+    val original=items[pager.currentPage]
+    val selected=original.copy(name=renamed[original.uri.toString()] ?: original.name)
     val latestThemeDark by rememberUpdatedState(MaterialTheme.colorScheme.background==Color.Black)
     var landscape by rememberSaveable { mutableStateOf(false) }
     fun rotate(toLandscape:Boolean) {
@@ -76,7 +85,16 @@ import java.io.File
         activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         activity.applySystemBars(dark=true,immersive=toLandscape)
     }
-    fun goBack() { if(landscape) rotate(false) else close() }
+    fun goBack() { if(more) more=false else if(landscape) rotate(false) else if(slideshow) { slideshow=false;controls=true } else close() }
+    fun shareSelected() {
+        if(sharing) return
+        sharing=true
+        scope.launch {
+            try { shareItem(context,selected,settings[Pref.heif]==true) }
+            catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;notice="No se pudo preparar el archivo para enviar"}
+            finally{sharing=false}
+        }
+    }
     BackHandler { goBack() }
     DisposableEffect(activity) {
         activity.updateViewerVisibility(true)
@@ -87,7 +105,7 @@ import java.io.File
         }
     }
     SideEffect { activity.applySystemBars(dark=true,immersive=landscape) }
-    LaunchedEffect(pager.currentPage) { zoomed=false }
+    LaunchedEffect(pager.currentPage) { zoomed=false;more=false; if(!selected.video && landscape) rotate(false) }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {
             delay((settings[Pref.seconds] ?: 3)*1000L)
@@ -103,25 +121,31 @@ import java.io.File
                     if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
                 })
                 else AsyncImage(model=item.uri,imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
-            } else ZoomPhoto(item,loader,{controls=!controls},{ if(pager.currentPage==index) zoomed=it })
+            } else ZoomPhoto(item,loader,{if(slideshow){slideshow=false;controls=true}else controls=!controls},{ if(pager.currentPage==index) zoomed=it })
         }
         if(controls) {
-            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().statusBarsPadding().background(Color.Black.copy(alpha=.65f)).padding(4.dp),verticalAlignment=Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xFF111111)).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
-                Column(Modifier.weight(1f)) { Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis);Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall) }
-                if(selected.video) {
-                    IconButton({rotate(!landscape)}) { Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White) }
-                } else {
-                    IconButton({slideshow=!slideshow}){Icon(if(slideshow)Icons.Default.Pause else Icons.Default.Slideshow,if(slideshow)"Detener diapositivas" else "Iniciar diapositivas",tint=Color.White)}
-                }
-                IconButton(enabled=!sharing,onClick={
-                    sharing=true
-                    scope.launch {
-                        try { shareItem(context,selected,settings[Pref.heif]==true) }
-                        catch(e:Exception){if(e is kotlinx.coroutines.CancellationException)throw e;notice="No se pudo preparar el archivo para enviar"}
-                        finally{sharing=false}
+                Column(Modifier.weight(1f).padding(start=4.dp)) {
+                    if(selected.video) {
+                        Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
+                        Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
+                    } else {
+                        Text(photoDate(selected.date),color=Color.White,fontSize=19.sp)
+                        Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
                     }
-                }) { Icon(Icons.Default.Share,"Enviar",tint=Color.White) }
+                }
+                if(selected.video) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=Color.White) }
+            }
+        }
+        if(!selected.video) {
+            if(more && controls) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.22f)).clickable { more=false })
+            key(selected.uri) {
+                PhotoActions(
+                    item=selected,settings=settings,visible=controls,more=more,modifier=Modifier.align(Alignment.BottomCenter),
+                    onMore={more=it},share=::shareSelected,onSlideshow={more=false;slideshow=true;controls=false},
+                    onRenamed={renamed[selected.uri.toString()]=it},onDeleted=close,notice={notice=it}
+                )
             }
         }
         if(sharing) CircularProgressIndicator(Modifier.align(Alignment.Center))
@@ -156,12 +180,21 @@ import java.io.File
     var error by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val latestEnded by rememberUpdatedState(onEnded)
-    fun jump(delta:Long) {
+    val tapScope=rememberCoroutineScope()
+    val latestToggle by rememberUpdatedState(toggle)
+    var tapCount by remember { mutableIntStateOf(0) }
+    var tapSide by remember { mutableIntStateOf(0) }
+    var lastTap by remember { mutableLongStateOf(0L) }
+    var sequenceTarget by remember { mutableLongStateOf(0L) }
+    var overlaySeconds by remember { mutableIntStateOf(0) }
+    var tapJob by remember { mutableStateOf<Job?>(null) }
+    fun jump(delta:Long,base:Long=player.currentPosition):Long {
         val total=player.duration.takeIf { it>0 } ?: duration.coerceAtLeast(1)
-        val target=(player.currentPosition + delta).coerceIn(0L,total)
+        val target=(base + delta).coerceIn(0L,total)
         player.seekTo(target)
         position=target
         dragging=false
+        return target
     }
     DisposableEffect(player,lifecycle) {
         val listener=object:Player.Listener {
@@ -175,7 +208,34 @@ import java.io.File
     LaunchedEffect(player){while(true){if(!dragging)position=player.currentPosition.coerceAtLeast(0);duration=player.duration.takeIf{it>0}?:item.duration.coerceAtLeast(1);playing=player.isPlaying;delay(250)}}
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory={PlayerView(it).apply {useController=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
-        Box(Modifier.fillMaxSize().clickable(onClick=toggle))
+        Box(Modifier.fillMaxSize().pointerInput(player) {
+            detectTapGestures(onTap={ point ->
+                val side=if(point.x < size.width/2f) -1 else 1
+                val now=SystemClock.uptimeMillis()
+                val rapid=side==tapSide && now-lastTap<=ViewConfiguration.getDoubleTapTimeout().toLong() && tapCount>0
+                if(!rapid) {
+                    if(tapCount==1) latestToggle()
+                    tapCount=1;tapSide=side;overlaySeconds=0
+                } else tapCount++
+                lastTap=now
+                tapJob?.cancel()
+                if(tapCount>=2 && !error) {
+                    sequenceTarget=jump(side*5_000L,if(tapCount==2)player.currentPosition else sequenceTarget)
+                    overlaySeconds=(tapCount-1)*5
+                }
+                tapJob=tapScope.launch {
+                    delay(ViewConfiguration.getDoubleTapTimeout().toLong())
+                    if(tapCount==1) latestToggle()
+                    tapCount=0
+                    delay(350)
+                    overlaySeconds=0
+                }
+            })
+        })
+        AnimatedVisibility(visible=overlaySeconds>0,modifier=Modifier.align(if(tapSide<0)Alignment.CenterStart else Alignment.CenterEnd).padding(horizontal=18.dp),enter=fadeIn(),exit=fadeOut()) {
+            Text(if(tapSide<0)"« -${overlaySeconds}s" else "» +${overlaySeconds}s",color=Color.White,fontSize=20.sp,
+                modifier=Modifier.background(Color.Black.copy(alpha=.64f),RoundedCornerShape(28.dp)).padding(horizontal=16.dp,vertical=12.dp))
+        }
         if(error)Text("No se puede reproducir este vídeo",color=Color.White,modifier=Modifier.align(Alignment.Center).background(Color.Black).padding(16.dp))
         if(controls && !error) {
             Row(Modifier.align(Alignment.Center),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.CenterVertically) {

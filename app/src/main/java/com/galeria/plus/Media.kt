@@ -39,9 +39,10 @@ object Pref {
     val heif = booleanPreferencesKey("heif")
     val order = booleanPreferencesKey("recientes")
     val columns = intPreferencesKey("columnas")
+    val favorites = stringSetPreferencesKey("favoritos")
     val albums = stringSetPreferencesKey("albumes")
 }
-data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "") {
+data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false) {
     val day: LocalDate get() = Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault()).toLocalDate()
     val camera get() = path.contains("DCIM/Camera", true) || bucket.equals("Camera", true) || bucket.equals("Cámara", true)
     val screenshot get() = path.contains("Screenshot", true) || path.contains("Screenrecord", true) || bucket.contains("Captura", true)
@@ -93,7 +94,7 @@ suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> 
                 fun num(key: String) = c.getLong(c.getColumnIndexOrThrow(key))
                 while(c.moveToNext()) {
                     val path = str(if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
-                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "")
+                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "",trashed)
                 }
             }
         } catch(_: SecurityException) { /* acceso parcial o revocado */ }
