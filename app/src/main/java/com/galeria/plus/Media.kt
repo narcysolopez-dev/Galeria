@@ -42,6 +42,8 @@ object Pref {
     val columns = intPreferencesKey("columnas")
     val favorites = stringSetPreferencesKey("favoritos")
     val albums = stringSetPreferencesKey("albumes")
+    // Se activa tras pedir una vez la gestión multimedia en el primer inicio.
+    val managePrompted = booleanPreferencesKey("gestion_multimedia_preguntada")
 }
 @Immutable
 data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false, val modified: Long = 0L) {

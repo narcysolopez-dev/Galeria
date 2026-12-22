@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -188,6 +190,15 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     var requested by rememberSaveable { mutableStateOf(false) }
+    // Primer inicio: 1) permiso de multimedia (arriba); 2) cuando ya está concedido, una única vez,
+    // se abre la pantalla de gestión multimedia (Android 12+) para eliminar sin doble confirmación.
+    // La clave del efecto es solo `allowed`: guardar la bandera no debe cancelar el lanzamiento.
+    LaunchedEffect(allowed) {
+        if(allowed && Build.VERSION.SDK_INT>=31 && settings[Pref.managePrompted]!=true) {
+            context.prefs.edit { it[Pref.managePrompted]=true }
+            if(!hasMediaManagement(context)) openMediaManagement(context)
+        }
+    }
     LaunchedEffect(Unit) { if(!allowed && !requested) { requested=true; request.launch(permissions()) } }
     val all by remember(allowed,refresh) {
         if(allowed) mediaChanges(context).mapLatest { readMedia(context) }.catch { emit(emptyList()) }
@@ -210,6 +221,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial=emptyList())
     var viewing by remember { mutableStateOf<Viewing?>(null) }
+    val thumbBounds = remember { ThumbBounds() }
     var multiSource by remember { mutableStateOf<List<Medium>?>(null) }
     var multiInitial by remember { mutableStateOf<android.net.Uri?>(null) }
     var action by remember { mutableStateOf<String?>(null) }
@@ -338,11 +350,11 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                 "Elementos eliminados" -> "No hay elementos eliminados"
                                 else -> "No hay elementos"
                             }
-                            PhotoGrid(filtered,cols,loader,emptyMessage=empty,onLongClick={openMulti(filtered,it)},onClick={open(filtered,it)})
+                            PhotoGrid(filtered,cols,loader,emptyMessage=empty,onLongClick={openMulti(filtered,it)},bounds=thumbBounds,onClick={open(filtered,it)})
                         }
                     } else if(currentAlbum!=null) {
                         TopAppBar(title={Text(currentAlbum.name,maxLines=1,overflow=TextOverflow.Ellipsis)},navigationIcon={IconButton({albumOpen=null}){Icon(Icons.Default.ArrowBack,"Volver")}},actions={if(currentAlbum.name in custom) IconButton({albumName=currentAlbum.name;startAction("Añadir al álbum")}){Icon(Icons.Default.Add,"Añadir elementos")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
-                        PhotoGrid(currentAlbum.media,cols,loader,onLongClick={openMulti(currentAlbum.media,it)},onClick={open(currentAlbum.media,it)})
+                        PhotoGrid(currentAlbum.media,cols,loader,onLongClick={openMulti(currentAlbum.media,it)},bounds=thumbBounds,onClick={open(currentAlbum.media,it)})
                     } else {
                         Row(Modifier.fillMaxWidth().height(60.dp),verticalAlignment=Alignment.CenterVertically) {
                             IconButton({ searching=!searching; if(!searching) query="" }) { Icon(if(searching) Icons.Default.Close else Icons.Default.Search,if(searching)"Cerrar búsqueda" else "Buscar") }
@@ -375,7 +387,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                 if(page==0) Box(Modifier.fillMaxSize()) {
                                     Column {
                                         Text("${photoCount} fotos y ${photos.size-photoCount} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
-                                        PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},onClick={open(photos,it)})
+                                        PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},bounds=thumbBounds,onClick={open(photos,it)})
                                     }
                                     Row(Modifier.align(Alignment.BottomCenter).padding(bottom=18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
                                         listOf("Todo","Cámara").forEachIndexed { i,label -> Box(Modifier.clip(CircleShape).background(if(camera==(i==1)) blue else Color.Transparent).clickable { camera=i==1 }.padding(horizontal=25.dp,vertical=10.dp)) { Text(label,color=if(camera==(i==1))Color.White else MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Medium) } }
@@ -414,7 +426,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
             }
         }
         }
-        viewing?.let { v -> Viewer(v.items,v.index,settings,loader) { viewing=null } }
+        viewing?.let { v -> Viewer(v.items,v.index,settings,loader,thumbBounds) { viewing=null } }
         }
     }
     when(dialog) {
@@ -430,7 +442,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
-@Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,onClick:(Medium)->Unit) {
+@Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,bounds:ThumbBounds?=null,onClick:(Medium)->Unit) {
     val grouped by rememberComputedState(emptyMap<java.time.LocalDate,List<Medium>>(),items) { withContext(Dispatchers.IO){items.groupBy{it.day}} }
     if(items.isEmpty()) Box(modifier.fillMaxSize()) { EmptyAlbumMessage(emptyMessage) }
     else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -448,7 +460,10 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
             }
             items(media,key={it.id},contentType={if(it.video)"video" else "image"}) { item ->
                 val checked=item.uri in selected
-                Box(Modifier.aspectRatio(1f).combinedClickable(onClick={onClick(item)},onLongClick=onLongClick?.let{callback->{callback(item)}})) {
+                Box(Modifier.aspectRatio(1f).then(if(bounds!=null)Modifier.onGloballyPositioned{bounds.map[item.id]=it.boundsInRoot()} else Modifier)
+                    .combinedClickable(onClick={onClick(item)},onLongClick=onLongClick?.let{callback->{callback(item)}})) {
+                    // Posición y tamaño de la miniatura para animar el visor desde y hacia ella.
+                    if(bounds!=null) DisposableEffect(item.id) { onDispose { bounds.map.remove(item.id) } }
                     Thumbnail(item,loader,Modifier.fillMaxSize())
                     if(selecting) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(24.dp)
                         .background(if(checked)Color(0xFF0A74E6) else Color.Black.copy(alpha=.18f),CircleShape)

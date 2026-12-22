@@ -7,13 +7,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 
 // Observar primero, consumir solo después de confirmar un arrastre vertical descendente.
 // Los movimientos horizontales, los toques y los pellizcos quedan para sus detectores.
+// Una vez activo, la foto sigue el dedo en ambos ejes: onDrag recibe (dx, dy) en píxeles.
+// onRelease recibe la velocidad vertical (px/s) y si el gesto se canceló (segundo dedo, etc.).
 internal fun Modifier.swipeDownDismiss(
-    enabled:()->Boolean,onDrag:(Float)->Unit,onRelease:(Boolean)->Unit
+    enabled:()->Boolean,onDrag:(Float,Float)->Unit,onRelease:(Float,Boolean)->Unit
 ):Modifier=pointerInput(Unit) {
     awaitEachGesture {
         val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
@@ -39,22 +40,21 @@ internal fun Modifier.swipeDownDismiss(
                     if(total.y>viewConfiguration.touchSlop && total.y>abs(total.x)*1.25f) {
                         active=true
                         change.consume()
-                        onDrag(total.y-viewConfiguration.touchSlop)
+                        onDrag(total.x,total.y-viewConfiguration.touchSlop)
                     }
                 } else {
                     change.consume()
-                    onDrag(delta.y)
+                    onDrag(delta.x,delta.y)
                     if(!change.pressed) {
                         val speed=tracker.calculateVelocity().y
-                        val distance=change.position.y-down.position.y
                         handled=true
-                        onRelease(distance>140.dp.toPx() || (distance>24.dp.toPx() && speed>1000.dp.toPx()))
+                        onRelease(speed,false)
                         break
                     }
                 }
             }
         } finally {
-            if(active && !handled)onRelease(false)
+            if(active && !handled)onRelease(0f,true)
         }
     }
 }

@@ -6,7 +6,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 - Fotos y vídeos de MediaStore, búsqueda y agrupación por fecha.
 - Álbumes, filtro Cámara, orden y tamaño de cuadrícula.
-- Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado. Desliza hacia abajo una foto sin zoom o la vista previa de un vídeo para volver a la cuadrícula sin perder su posición.
+- Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado. Al abrir una foto o vídeo, se expande desde su miniatura (200 ms); al deslizar hacia abajo una foto sin zoom o la vista previa de un vídeo, sigue el dedo en X e Y, reduce su escala, desvanece el fondo para mostrar la cuadrícula y oculta las cortinas. Si superas 100 dp (o lo haces con un gesto rápido) vuela hacia su miniatura; si no, regresa con un resorte.
 - Carga de miniaturas de 300 × 300, caché global de Coil (28 % del presupuesto de memoria y hasta 128 MiB en disco), reutilización de miniaturas mientras se decodifica la imagen del visor, claves estables y agrupaciones en segundo plano.
 - Collage y clip MP4 de fotos, guardados localmente.
 - Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
@@ -20,11 +20,12 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Retrato y Selfies: clasificación local por nombres de archivos/carpetas; no reconoce rostros. Elementos eliminados consulta la papelera visible de MediaStore (Android 11+); Álbumes redundantes muestra álbumes creados vacíos y nombres iguales en rutas distintas, sin borrar nada.
 - Álbumes nuevos: se conserva el nombre incluso si está vacío; al añadir elementos se copian a Pictures o Movies sin borrar el original.
 - Selección de mejores fotos: sugerencia local por resolución dentro de intervalos de tres segundos; no analiza personas ni elimina imágenes.
+- Primer inicio: se solicita el permiso de multimedia y, una sola vez, la gestión multimedia (Android 12+) para eliminar sin doble confirmación; la bandera se guarda en DataStore.
 - HEIF opcional al compartir desde Android 9; requiere codificador compatible. Los originales permanecen intactos.
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.4 (14), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.5 (15), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -33,9 +34,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.4.apk` en `v2.4`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.5.apk` en `v2.5`.
 
-La versión 2.4 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 2.5 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

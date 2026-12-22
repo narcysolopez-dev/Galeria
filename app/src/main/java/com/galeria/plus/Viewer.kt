@@ -45,8 +45,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -68,9 +71,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-@Composable fun Viewer(items:List<Medium>,initial:Int,settings:Preferences,loader:ImageLoader,close:()->Unit) {
+@Composable fun Viewer(items:List<Medium>,initial:Int,settings:Preferences,loader:ImageLoader,thumbs:ThumbBounds?,close:()->Unit) {
     if(items.isEmpty()) { LaunchedEffect(Unit){close()}; return }
     val context=LocalContext.current
+    val density=LocalDensity.current
     val activity=context as MainActivity
     val pager=rememberPagerState(initialPage=initial){items.size}
     var controls by remember { mutableStateOf(true) }
@@ -82,12 +86,22 @@ import java.io.File
     var sharing by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
-    val entrance=remember{Animatable(0f)}
-    LaunchedEffect(Unit){entrance.animateTo(1f,tween(180,easing=FastOutSlowInEasing))}
-    var dismissOffset by remember{mutableFloatStateOf(0f)}
+    // reveal: 0f = foto sobre su miniatura, 1f = visor expandido. Se anima al abrir y al cerrar.
+    val reveal=remember{Animatable(0f)}
+    var opened by remember{mutableStateOf(false)}
+    var closing by remember{mutableStateOf(false)}
+    LaunchedEffect(Unit){
+        reveal.animateTo(1f,tween(200,easing=FastOutSlowInEasing))
+        opened=true
+    }
+    // La foto sigue el dedo en ambos ejes mientras dura el arrastre.
+    var offsetX by remember{mutableFloatStateOf(0f)}
+    var offsetY by remember{mutableFloatStateOf(0f)}
     var dismissDragging by remember{mutableStateOf(false)}
     var dismissSettling by remember{mutableStateOf(false)}
-    var viewportHeight by remember{mutableIntStateOf(1)}
+    var viewportWidth by remember{mutableIntStateOf(0)}
+    var viewportHeight by remember{mutableIntStateOf(0)}
+    val viewerOrigin=remember{floatArrayOf(0f,0f)}
     var more by remember { mutableStateOf(false) }
     var playingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var resumePosition by remember { mutableLongStateOf(0L) }
@@ -101,28 +115,39 @@ import java.io.File
     val headerTime=if(headerDark)Color(0xFFA0A0A5) else Color(0xFF616161)
     val latestThemeDark by rememberUpdatedState(headerDark)
     var landscape by rememberSaveable { mutableStateOf(false) }
-    val curtains=controls && !dismissDragging && !dismissSettling
-    val canDismiss by rememberUpdatedState(!playback && !zoomed && !landscape && !more && !sharing && !slideshow && !dismissSettling && !pager.isScrollInProgress && pager.currentPage==pager.settledPage)
+    // Las cortinas se ocultan en cuanto empieza el arrastre o el cierre y regresan al volver al centro.
+    val hideChrome=dismissDragging || closing
+    val curtains=controls && opened && !hideChrome
+    val canDismiss by rememberUpdatedState(opened && !closing && !playback && !zoomed && !landscape && !more && !sharing && !slideshow && !dismissSettling && !pager.isScrollInProgress && pager.currentPage==pager.settledPage)
     val latestClose by rememberUpdatedState(close)
-    fun finishDismiss(dismiss:Boolean) {
+    fun finishDismiss(speedY:Float,cancelled:Boolean) {
         if(!dismissDragging || dismissSettling)return
         dismissDragging=false;dismissSettling=true
+        val far=with(density){100.dp.toPx()}
+        val fast=with(density){1000.dp.toPx()}
+        val minimum=with(density){12.dp.toPx()}
+        val dismiss=!cancelled && (offsetY>far || (speedY>fast && offsetY>minimum))
         scope.launch {
             try {
                 if(dismiss) {
-                    animate(dismissOffset,viewportHeight.toFloat().coerceAtLeast(dismissOffset),animationSpec=tween(180,easing=FastOutSlowInEasing)){value,_->dismissOffset=value}
+                    // La foto viaja hacia la posición y el tamaño de su miniatura.
+                    closing=true
+                    reveal.animateTo(0f,tween(200,easing=FastOutSlowInEasing))
                     latestClose()
                 } else {
-                    animate(dismissOffset,0f,animationSpec=spring(dampingRatio=Spring.DampingRatioNoBouncy,stiffness=Spring.StiffnessMedium)){value,_->dismissOffset=value.coerceAtLeast(0f)}
-                    dismissOffset=0f
+                    val startX=offsetX;val startY=offsetY
+                    animate(1f,0f,animationSpec=spring(dampingRatio=Spring.DampingRatioNoBouncy,stiffness=Spring.StiffnessMedium)){value,_->
+                        offsetX=startX*value;offsetY=startY*value
+                    }
+                    offsetX=0f;offsetY=0f
                 }
             } finally { dismissSettling=false }
         }
     }
     fun animatedClose() {
         if(dismissSettling)return
-        dismissSettling=true
-        scope.launch { entrance.animateTo(0f,tween(180,easing=FastOutSlowInEasing));latestClose() }
+        dismissSettling=true;closing=true
+        scope.launch { reveal.animateTo(0f,tween(200,easing=FastOutSlowInEasing));latestClose() }
     }
     fun rotate(toLandscape:Boolean) {
         landscape=toLandscape
@@ -167,19 +192,36 @@ import java.io.File
             if(next>=0) pager.animateScrollToPage(next) else slideshow=false
         }
     }
-    Box(Modifier.fillMaxSize().onSizeChanged{viewportHeight=it.height.coerceAtLeast(1)}.graphicsLayer{alpha=entrance.value}) {
+    Box(Modifier.fillMaxSize().onSizeChanged{viewportWidth=it.width;viewportHeight=it.height}.onGloballyPositioned{
+        val origin=it.positionInRoot();viewerOrigin[0]=origin.x;viewerOrigin[1]=origin.y
+    }) {
+        // Fondo negro: se desvanece al arrastrar hacia abajo y al abrir/cerrar, mostrando la cuadrícula detrás.
         Box(Modifier.matchParentSize().graphicsLayer {
-            alpha=1f-(dismissOffset/(viewportHeight*0.65f)).coerceIn(0f,1f)
+            val h=viewportHeight.toFloat()
+            alpha=if(h<=1f)0f else reveal.value*(1f-dismissProgress(offsetY,h))
         }.background(Color.Black))
         HorizontalPager(pager,modifier=Modifier.fillMaxSize()
-            .swipeDownDismiss(enabled={canDismiss},onDrag={delta->
-                dismissDragging=true
-                dismissOffset=(dismissOffset+delta).coerceAtLeast(0f)
+            .swipeDownDismiss(enabled={canDismiss},onDrag={dx,dy->
+                if(!dismissSettling) {
+                    dismissDragging=true
+                    offsetX+=dx;offsetY+=dy
+                }
             },onRelease=::finishDismiss)
             .graphicsLayer {
-                translationY=dismissOffset
-                val shrink=1f-0.15f*(dismissOffset/(viewportHeight*0.45f)).coerceIn(0f,1f)
-                scaleX=shrink;scaleY=shrink
+                val w=viewportWidth.toFloat();val h=viewportHeight.toFloat()
+                if(w<=1f || h<=1f) { alpha=0f;return@graphicsLayer }
+                val progress=dismissProgress(offsetY,h)
+                val thumb=thumbs?.map?.get(selected.id)?.translate(Offset(-viewerOrigin[0],-viewerOrigin[1]))
+                val aspect=if(selected.width>0 && selected.height>0)selected.width.toFloat()/selected.height else 0f
+                val frame=viewerFrame(reveal.value,dismissScale(progress),offsetX,offsetY,w,h,thumb,aspect)
+                scaleX=frame.scale;scaleY=frame.scale
+                translationX=frame.tx;translationY=frame.ty
+                // Sin miniatura visible, la foto se desvanece mientras se reduce.
+                alpha=if(thumb!=null)1f else reveal.value
+                if(reveal.value<0.999f) {
+                    clip=true
+                    shape=LocalClip(frame.clip)
+                }
             },key={items[it].id},userScrollEnabled=!zoomed && !dismissSettling) { index ->
             val item=items[index]
             if(item.video) {
@@ -206,7 +248,7 @@ import java.io.File
         }
         // Android 15 dibuja los indicadores sobre la ventana: mantener su fondo
         // temático incluso al ocultar la cortina de una foto (no en modo inmersivo).
-        if(!selected.video && !landscape && !dismissDragging && !dismissSettling) Box(
+        if(!selected.video && !landscape && opened && !hideChrome) Box(
             Modifier.align(Alignment.TopCenter).fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(headerBackground)
         )
         AnimatedVisibility(visible=curtains,modifier=Modifier.align(Alignment.TopCenter).fillMaxWidth(),enter=fadeIn(tween(180,easing=FastOutSlowInEasing)),exit=fadeOut(tween(180,easing=FastOutSlowInEasing))) {
