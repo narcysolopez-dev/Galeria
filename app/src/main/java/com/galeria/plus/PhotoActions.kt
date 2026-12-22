@@ -87,6 +87,7 @@ private fun writePermission(context:Context,item:Medium,error:SecurityException)
     if(Build.VERSION.SDK_INT>=30) MediaStore.createWriteRequest(context.contentResolver,listOf(item.uri)).intentSender
     else if(Build.VERSION.SDK_INT>=29 && error is RecoverableSecurityException) error.userAction.actionIntent.intentSender else null
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,modifier:Modifier=Modifier,onMore:(Boolean)->Unit,
                  share:()->Unit,onSlideshow:()->Unit,onRenamed:(String)->Unit,onDeleted:()->Unit,notice:(String)->Unit) {
@@ -96,11 +97,12 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     var confirmDelete by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var rotation by remember { mutableIntStateOf(0) }
+    var trimRange by remember(item.uri) { mutableStateOf(0f..item.duration.coerceAtLeast(1L).toFloat()) }
     var details by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingWrite?>(null) }
     val favored=item.uri.toString() in settings[Pref.favorites].orEmpty()
-    val dark=MaterialTheme.colorScheme.background==Color.Black
+    val dark=item.video || MaterialTheme.colorScheme.background==Color.Black
     val barColor=if(dark)Color.Black else Color.White
     val idleIcon=if(dark)photoIconGray else Color(0xFF535359)
     fun runLocal(action:suspend ()->Unit) {
@@ -169,6 +171,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
         when(label) {
             "Añadir al álbum" -> {input="";dialog="album"}
             "Ajustar" -> {rotation=0;dialog="adjust"}
+            "Recortar vídeo" -> {trimRange=0f..item.duration.coerceAtLeast(1L).toFloat();dialog="trim"}
             "Marca de agua protectora" -> {input="";dialog="watermark"}
             "Establecer como fondo de pantalla" -> dialog="wallpaper"
             "Iniciar presentación de diapositivas" -> onSlideshow()
@@ -187,7 +190,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     if(visible) Column(modifier.fillMaxWidth()) {
         if(more) {
             Column(Modifier.fillMaxWidth().background(Color(0xFF1C1C1E),RoundedCornerShape(topStart=22.dp,topEnd=22.dp)).heightIn(max=440.dp).verticalScroll(rememberScrollState()).padding(vertical=8.dp)) {
-                listOf("Añadir al álbum","Ajustar","Marca de agua protectora","Establecer como fondo de pantalla","Iniciar presentación de diapositivas","Renombrar","Google Lens","Detalles").forEach { label ->
+                (if(item.video) listOf("Añadir al álbum","Recortar vídeo","Renombrar","Detalles") else listOf("Añadir al álbum","Ajustar","Marca de agua protectora","Establecer como fondo de pantalla","Iniciar presentación de diapositivas","Renombrar","Google Lens","Detalles")).forEach { label ->
                     Row(Modifier.fillMaxWidth().clickable(enabled=!busy){openAction(label)}.heightIn(min=48.dp).padding(horizontal=24.dp,vertical=8.dp),verticalAlignment=Alignment.CenterVertically) {
                         Text(label,color=Color.White,fontSize=15.sp,fontWeight=FontWeight.Normal,lineHeight=20.sp)
                     }
@@ -196,7 +199,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
         }
         Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(56.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
             PhotoActionButton(Modifier,busy,R.drawable.photo_share,"Compartir",tint=idleIcon,action=share)
-            PhotoActionButton(Modifier,busy,R.drawable.photo_edit,"Editar",tint=idleIcon){openAction("Ajustar")}
+            PhotoActionButton(Modifier,busy,if(item.video)R.drawable.video_trim else R.drawable.photo_edit,if(item.video)"Recortar vídeo" else "Editar",tint=idleIcon){openAction(if(item.video)"Recortar vídeo" else "Ajustar")}
             PhotoActionButton(Modifier,busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else idleIcon) {
                 runLocal {context.prefs.edit { p -> val favorites=p[Pref.favorites].orEmpty();p[Pref.favorites]=if(item.uri.toString() in favorites) favorites-item.uri.toString() else favorites+item.uri.toString() }}
             }
@@ -213,7 +216,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     if(dialog.isNotEmpty()) {
         val title=when(dialog) {
             "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
-            "adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
+            "trim"->"Recortar vídeo";"adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
         }
         val safeName=input.trim().isNotEmpty() && input.trim() !in listOf(".","..") && input.none{it=='/'||it=='\\'||it.isISOControl()}
         AlertDialog(onDismissRequest={dialog=""},title={Text(title)},text={
@@ -237,11 +240,16 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                             IconButton({rotation=(rotation+90)%360}){Icon(Icons.Outlined.RotateRight,"Girar a la derecha")}
                         }
                     }
+                    "trim" -> {
+                        Text("Selecciona el inicio y el final. Se guardará una copia del vídeo.")
+                        Text("${durationLabel(trimRange.start.toLong())} – ${durationLabel(trimRange.endInclusive.toLong())}")
+                        RangeSlider(value=trimRange,onValueChange={trimRange=it},valueRange=0f..item.duration.coerceAtLeast(1L).toFloat())
+                    }
                     "details" -> Text(details)
                 }
             }
         },confirmButton={
-            TextButton(enabled=when(dialog){"album","rename"->safeName;"watermark"->input.isNotBlank();else->true},onClick={
+            TextButton(enabled=when(dialog){"album","rename"->safeName;"watermark"->input.isNotBlank();"trim"->trimRange.endInclusive-trimRange.start>=100f;else->true},onClick={
                 val action=dialog;val value=input.trim();dialog=""
                 when(action) {
                     "album" -> runLocal {copyToAlbum(context,item,value);context.prefs.edit{it[Pref.albums]=it[Pref.albums].orEmpty()+value};notice("Foto añadida al álbum")}
@@ -254,9 +262,10 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                             try{manager.setBitmap(b,null,true,WallpaperManager.FLAG_SYSTEM)}finally{b.recycle()}
                         };notice("Fondo de pantalla establecido")
                     }
+                    "trim" -> runLocal {trimVideo(context,item,trimRange.start.toLong(),trimRange.endInclusive.toLong());notice("Copia del vídeo guardada en Galería")}
                     "adjust","watermark" -> runLocal {saveEditedPhoto(context,item,if(action=="adjust")rotation else 0,if(action=="watermark")value else "");notice("Copia guardada en Galería")}
                 }
-            }){Text(if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark")"Guardar copia" else "Aceptar")}
+            }){Text(if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark"||dialog=="trim")"Guardar copia" else "Aceptar")}
         },dismissButton={if(dialog!="details")TextButton({dialog=""}){Text("Cancelar")}})
     }
 }
@@ -271,7 +280,7 @@ private fun PhotoActionButton(modifier:Modifier,busy:Boolean,@DrawableRes icon:I
 }
 
 @Composable
-private fun DeletePhotoConfirmation(onDismiss:()->Unit,onConfirm:()->Unit) {
+internal fun DeletePhotoConfirmation(count:Int=1,onDismiss:()->Unit,onConfirm:()->Unit) {
     Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Box(Modifier.fillMaxSize()) {
             // La ventana Dialog añade el oscurecimiento nativo y conserva la navegación Atrás.
@@ -290,7 +299,7 @@ private fun DeletePhotoConfirmation(onDismiss:()->Unit,onConfirm:()->Unit) {
                 Column(Modifier.padding(horizontal=22.dp,vertical=22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                     Text("Eliminar",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(8.dp))
-                    Text("¿Eliminar 1 elemento?",color=Color(0xFFA0A0A5),fontSize=15.sp,textAlign=TextAlign.Center)
+                    Text(if(count==1)"¿Eliminar 1 elemento?" else "¿Eliminar $count elementos?",color=Color(0xFFA0A0A5),fontSize=15.sp,textAlign=TextAlign.Center)
                     Spacer(Modifier.height(24.dp))
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(14.dp)) {
                         Button(onClick=onDismiss,modifier=Modifier.weight(1f).height(50.dp),

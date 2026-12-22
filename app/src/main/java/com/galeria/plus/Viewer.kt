@@ -57,6 +57,7 @@ import androidx.heifwriter.HeifWriter
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import coil.request.videoFrameMillis
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -75,9 +76,12 @@ import java.io.File
     var notice by remember { mutableStateOf<String?>(null) }
     val scope=rememberCoroutineScope()
     var more by remember { mutableStateOf(false) }
+    var playingUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var resumePosition by remember { mutableLongStateOf(0L) }
     val renamed=remember { mutableStateMapOf<String,String>() }
     val original=items[pager.currentPage]
     val selected=original.copy(name=renamed[original.uri.toString()] ?: original.name)
+    val playback=selected.video && playingUri==selected.uri
     val latestThemeDark by rememberUpdatedState(MaterialTheme.colorScheme.background==Color.Black)
     var landscape by rememberSaveable { mutableStateOf(false) }
     fun rotate(toLandscape:Boolean) {
@@ -105,7 +109,7 @@ import java.io.File
         }
     }
     SideEffect { activity.applySystemBars(dark=true,immersive=landscape,navigationDark=selected.video || !controls || latestThemeDark) }
-    LaunchedEffect(pager.currentPage) { zoomed=false;more=false; if(!selected.video && landscape) rotate(false) }
+    LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;controls=true;if(landscape) rotate(false) }
     LaunchedEffect(slideshow,pager.currentPage) {
         if(slideshow && !selected.video) {
             delay((settings[Pref.seconds] ?: 3)*1000L)
@@ -117,17 +121,27 @@ import java.io.File
         HorizontalPager(pager,modifier=Modifier.fillMaxSize(),userScrollEnabled=!zoomed) { index ->
             val item=items[index]
             if(item.video) {
-                if(pager.settledPage==index && !pager.isScrollInProgress) VideoPlayer(item,controls,{controls=!controls},landscape,{rotate(!landscape)},onEnded={
-                    if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
-                })
-                else AsyncImage(model=item.uri,imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+                if(playingUri==item.uri && pager.settledPage==index && !pager.isScrollInProgress) {
+                    VideoPlayer(item,controls,{controls=!controls},landscape,{rotate(!landscape)},startPosition=resumePosition,onPaused={ pos ->
+                        resumePosition=pos;playingUri=null;controls=true
+                        if(landscape) rotate(false)
+                    },onEnded={
+                        playingUri=null;resumePosition=0L;controls=true
+                        if(landscape) rotate(false)
+                        if(slideshow) scope.launch { if(index<items.lastIndex) pager.animateScrollToPage(index+1) else if(settings[Pref.loop]==true) pager.animateScrollToPage(0) else slideshow=false }
+                    })
+                } else {
+                    VideoPreview(item,loader,if(pager.currentPage==index)resumePosition else 0L,enabled=pager.settledPage==index && !pager.isScrollInProgress,onPlay={
+                        slideshow=false;more=false;controls=true;playingUri=item.uri
+                    })
+                }
             } else ZoomPhoto(item,loader,{if(slideshow){slideshow=false;controls=true}else controls=!controls},{ if(pager.currentPage==index) zoomed=it })
         }
         if(controls) {
             Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(Color(0xFF111111)).statusBarsPadding().padding(horizontal=8.dp,vertical=4.dp),verticalAlignment=Alignment.CenterVertically) {
                 IconButton(::goBack){Icon(Icons.Default.ArrowBack,"Volver",tint=Color.White)}
                 Column(Modifier.weight(1f).padding(start=4.dp)) {
-                    if(selected.video) {
+                    if(playback) {
                         Text(selected.name,color=Color.White,maxLines=1,overflow=TextOverflow.Ellipsis)
                         Text("${pager.currentPage+1} de ${items.size}",color=Color.LightGray,style=MaterialTheme.typography.bodySmall)
                     } else {
@@ -135,10 +149,10 @@ import java.io.File
                         Text(photoTime(selected.date),color=Color.LightGray,fontSize=13.sp)
                     }
                 }
-                if(selected.video) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=Color.White) }
+                if(playback) IconButton(enabled=!sharing,onClick=::shareSelected) { Icon(Icons.Default.Share,"Compartir",tint=Color.White) }
             }
         }
-        if(!selected.video) {
+        if(!playback) {
             if(more && controls) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha=.22f)).clickable { more=false })
             key(selected.uri) {
                 PhotoActions(
@@ -152,6 +166,16 @@ import java.io.File
     }
     notice?.let { AlertDialog(onDismissRequest={notice=null},text={Text(it)},confirmButton={TextButton({notice=null}){Text("Aceptar")}}) }
 }
+@Composable private fun VideoPreview(item:Medium,loader:ImageLoader,position:Long,enabled:Boolean,onPlay:()->Unit) {
+    Box(Modifier.fillMaxSize().background(Color.Black),contentAlignment=Alignment.Center) {
+        AsyncImage(model=ImageRequest.Builder(LocalContext.current).data(item.uri).videoFrameMillis(position.coerceAtLeast(0L)).crossfade(false).build(),
+            imageLoader=loader,contentDescription=item.name,modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit)
+        if(enabled) IconButton(onClick=onPlay,modifier=Modifier.size(60.dp).background(Color.White.copy(alpha=.96f),androidx.compose.foundation.shape.CircleShape)) {
+            Icon(Icons.Default.PlayArrow,"Reproducir vídeo",tint=Color.Black,modifier=Modifier.size(35.dp))
+        }
+    }
+}
+
 @Composable private fun ZoomPhoto(item:Medium,loader:ImageLoader,tap:()->Unit,onZoom:(Boolean)->Unit) {
     var scale by remember(item.uri){mutableFloatStateOf(1f)}
     var offset by remember(item.uri){mutableStateOf(Offset.Zero)}
@@ -170,13 +194,13 @@ import java.io.File
     }
 }
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
-@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,onEnded:()->Unit) {
+@Composable private fun VideoPlayer(item:Medium,controls:Boolean,toggle:()->Unit,landscape:Boolean,rotate:()->Unit,startPosition:Long,onPaused:(Long)->Unit,onEnded:()->Unit) {
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
-    val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));prepare();playWhenReady=true }}
-    var position by remember { mutableLongStateOf(0L) }
+    val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));seekTo(startPosition.coerceAtLeast(0L));prepare();playWhenReady=true }}
+    var position by remember { mutableLongStateOf(startPosition) }
     var duration by remember { mutableLongStateOf(item.duration.coerceAtLeast(1)) }
-    var playing by remember { mutableStateOf(false) }
+    var wantsPlayback by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
     val latestEnded by rememberUpdatedState(onEnded)
@@ -205,7 +229,7 @@ import java.io.File
         player.addListener(listener);lifecycle.lifecycle.addObserver(observer)
         onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release() }
     }
-    LaunchedEffect(player){while(true){if(!dragging)position=player.currentPosition.coerceAtLeast(0);duration=player.duration.takeIf{it>0}?:item.duration.coerceAtLeast(1);playing=player.isPlaying;delay(250)}}
+    LaunchedEffect(player){while(true){if(!dragging)position=player.currentPosition.coerceAtLeast(0);duration=player.duration.takeIf{it>0}?:item.duration.coerceAtLeast(1);wantsPlayback=player.playWhenReady;delay(250)}}
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory={PlayerView(it).apply {useController=false;this.player=player;setShutterBackgroundColor(android.graphics.Color.BLACK)}},modifier=Modifier.fillMaxSize(),update={it.player=player},onReset=null,onRelease={it.player=null})
         Box(Modifier.fillMaxSize().pointerInput(player) {
@@ -242,8 +266,8 @@ import java.io.File
                 IconButton(onClick={jump(-10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Replay10,"Retroceder 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))
                 }
-                IconButton(onClick={if(player.isPlaying)player.pause() else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
-                    Icon(if(playing)Icons.Default.Pause else Icons.Default.PlayArrow,if(playing)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
+                IconButton(onClick={if(player.playWhenReady){player.pause();onPaused(player.currentPosition.coerceAtLeast(0L))} else {if(player.playbackState==Player.STATE_ENDED){player.seekTo(0);position=0};player.play()}},modifier=Modifier.size(58.dp).background(Color.White.copy(alpha=.94f),androidx.compose.foundation.shape.CircleShape)) {
+                    Icon(if(wantsPlayback)Icons.Default.Pause else Icons.Default.PlayArrow,if(wantsPlayback)"Pausar" else "Reproducir",tint=Color.Black,modifier=Modifier.size(36.dp))
                 }
                 IconButton(onClick={jump(10_000L)},modifier=Modifier.size(48.dp).background(Color.Black.copy(alpha=.52f),androidx.compose.foundation.shape.CircleShape)) {
                     Icon(Icons.Default.Forward10,"Adelantar 10 segundos",tint=Color(0xFFB0B0B5),modifier=Modifier.size(29.dp))

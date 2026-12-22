@@ -205,6 +205,8 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial=emptyList())
     var viewing by remember { mutableStateOf<Viewing?>(null) }
+    var multiSource by remember { mutableStateOf<List<Medium>?>(null) }
+    var multiInitial by remember { mutableStateOf<android.net.Uri?>(null) }
     var action by remember { mutableStateOf<String?>(null) }
     var selected by remember { mutableStateOf(setOf<android.net.Uri>()) }
     var busy by remember { mutableStateOf(false) }
@@ -222,6 +224,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
     val currentAlbum = albumOpen?.let { old -> (main+mine+more).firstOrNull{it.name==old.name} ?: old.copy(media=emptyList()) }
     fun <T> update(key: Preferences.Key<T>, value:T) { scope.launch { context.prefs.edit { it[key]=value } } }
     fun open(items: List<Medium>, item: Medium) { viewing=Viewing(items,items.indexOf(item).coerceAtLeast(0)) }
+    fun openMulti(items:List<Medium>,item:Medium) { multiInitial=item.uri;multiSource=items.distinctBy{it.uri} }
     fun startAction(name:String) { action=name; selected=emptySet() }
     fun report(message:String) { scope.launch { snackbar.showSnackbar(message) } }
     fun saveSelection() {
@@ -242,13 +245,15 @@ private data class Viewing(val items: List<Medium>,val index: Int)
             finally { busy=false }
         }
     }
-    BackHandler(viewing==null && (settingsOpen || albumOpen!=null || organizer!=null || searching || action!=null)) {
+    BackHandler(viewing==null && multiSource==null && (settingsOpen || albumOpen!=null || organizer!=null || searching || action!=null)) {
         when { action!=null -> { action=null; selected=emptySet() }; settingsOpen -> settingsOpen=false; albumOpen!=null -> albumOpen=null; reviewKey!=null -> reviewKey=null; organizer!=null -> organizer=null; else -> { searching=false; query="" } }
     }
     Surface(color=MaterialTheme.colorScheme.background,modifier=Modifier.fillMaxSize()) {
         if(viewing!=null) {
             val v=viewing!!
             Viewer(v.items,v.index,settings,loader) { viewing=null }
+        } else if(multiSource!=null) {
+            MultiSelectionScreen(multiSource.orEmpty(),multiInitial,cols,loader,settings,onClose={multiSource=null;multiInitial=null},onChanged={multiSource=null;multiInitial=null;refresh++})
         } else if(settingsOpen) {
             SettingsScreen(settings,{settingsOpen=false})
         } else {
@@ -300,11 +305,11 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                 "Elementos eliminados" -> "No hay elementos eliminados"
                                 else -> "No hay elementos"
                             }
-                            PhotoGrid(filtered,cols,loader,emptyMessage=empty,onClick={open(filtered,it)})
+                            PhotoGrid(filtered,cols,loader,emptyMessage=empty,onLongClick={openMulti(filtered,it)},onClick={open(filtered,it)})
                         }
                     } else if(currentAlbum!=null) {
                         TopAppBar(title={Text(currentAlbum.name,maxLines=1,overflow=TextOverflow.Ellipsis)},navigationIcon={IconButton({albumOpen=null}){Icon(Icons.Default.ArrowBack,"Volver")}},actions={if(currentAlbum.name in custom) IconButton({albumName=currentAlbum.name;startAction("Añadir al álbum")}){Icon(Icons.Default.Add,"Añadir elementos")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
-                        PhotoGrid(currentAlbum.media,cols,loader,onClick={open(currentAlbum.media,it)})
+                        PhotoGrid(currentAlbum.media,cols,loader,onLongClick={openMulti(currentAlbum.media,it)},onClick={open(currentAlbum.media,it)})
                     } else {
                         Row(Modifier.fillMaxWidth().height(60.dp),verticalAlignment=Alignment.CenterVertically) {
                             IconButton({ searching=!searching; if(!searching) query="" }) { Icon(if(searching) Icons.Default.Close else Icons.Default.Search,if(searching)"Cerrar búsqueda" else "Buscar") }
@@ -337,7 +342,7 @@ private data class Viewing(val items: List<Medium>,val index: Int)
                                 if(page==0) Box(Modifier.fillMaxSize()) {
                                     Column {
                                         Text("${photos.count{!it.video}} fotos y ${photos.count{it.video}} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
-                                        PhotoGrid(photos,cols,loader,bottom=86,onClick={open(photos,it)})
+                                        PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},onClick={open(photos,it)})
                                     }
                                     Row(Modifier.align(Alignment.BottomCenter).padding(bottom=18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
                                         listOf("Todo","Cámara").forEachIndexed { i,label -> Box(Modifier.clip(CircleShape).background(if(camera==(i==1)) blue else Color.Transparent).clickable { camera=i==1 }.padding(horizontal=25.dp,vertical=10.dp)) { Text(label,color=if(camera==(i==1))Color.White else MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Medium) } }
@@ -389,15 +394,30 @@ private data class Viewing(val items: List<Medium>,val index: Int)
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
-@Composable private fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",onClick:(Medium)->Unit) {
-    if(items.isEmpty()) EmptyAlbumMessage(emptyMessage)
-    else LazyVerticalGrid(GridCells.Fixed(cols),contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+@Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,onClick:(Medium)->Unit) {
+    if(items.isEmpty()) Box(modifier.fillMaxSize()) { EmptyAlbumMessage(emptyMessage) }
+    else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         items.groupBy { it.day }.forEach { (day,media) ->
-            item(span={GridItemSpan(maxLineSpan)}) { Text(dayLabel(day),modifier=Modifier.padding(start=12.dp,top=14.dp,bottom=8.dp),fontWeight=FontWeight.Medium,fontSize=15.sp) }
+            item(span={GridItemSpan(maxLineSpan)}) {
+                Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text(dayLabel(day),modifier=Modifier.weight(1f),fontWeight=FontWeight.Medium,fontSize=15.sp)
+                    if(selecting && onDayToggle!=null) {
+                        val allSelected=media.all{it.uri in selected}
+                        Box(Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface).clickable{onDayToggle(media)}.padding(horizontal=13.dp,vertical=7.dp)) {
+                            Text(if(allSelected)"Deseleccionar todo" else "Seleccionar todo",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurface)
+                        }
+                    }
+                }
+            }
             items(media,key={it.uri.toString()}) { item ->
-                Box(Modifier.aspectRatio(1f).clickable{onClick(item)}) {
+                val checked=item.uri in selected
+                Box(Modifier.aspectRatio(1f).combinedClickable(onClick={onClick(item)},onLongClick=onLongClick?.let{callback->{callback(item)}})) {
                     Thumbnail(item,loader,Modifier.fillMaxSize())
-                    if(selecting) Checkbox(item.uri in selected,{onClick(item)},modifier=Modifier.align(Alignment.TopEnd))
+                    if(selecting) Box(Modifier.align(Alignment.BottomEnd).padding(5.dp).size(24.dp)
+                        .background(if(checked)Color(0xFF0A74E6) else Color.Black.copy(alpha=.18f),CircleShape)
+                        .border(1.2.dp,if(checked)Color(0xFF0A74E6) else Color.White,CircleShape),contentAlignment=Alignment.Center) {
+                        if(checked) Icon(Icons.Default.Check,"Seleccionado",tint=Color.White,modifier=Modifier.size(18.dp))
+                    }
                 }
             }
         }
