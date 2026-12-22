@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.LayoutDirection
 // Posición y tamaño (en coordenadas de la raíz) de cada miniatura visible de la cuadrícula.
 // Se actualiza en cada diseño y se limpia cuando la miniatura sale de la composición.
 // Solo se accede desde el hilo principal.
-internal class ThumbBounds {
+class ThumbBounds {
     val map = HashMap<String, Rect>()
 }
 
