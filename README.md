@@ -1,2 +1,40 @@
-# Galer-a
-Galería de fotos app
+# Galería
+
+[![Versión](https://img.shields.io/github/v/release/narcysolopez-dev/Galeria?label=Versi%C3%B3n&color=2979FF)](https://github.com/narcysolopez-dev/Galeria/releases/latest)
+
+Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Compose. No tiene cuentas, publicidad, telemetría ni permiso de Internet.
+
+- Fotos y vídeos de MediaStore, búsqueda y agrupación por fecha.
+- Álbumes, filtro Cámara, orden y tamaño de cuadrícula.
+- Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado.
+- Collage y clip MP4 de fotos, guardados localmente.
+- Temas Automático, Oscuro y Claro. Preferencias DataStore.
+- Álbumes nuevos: se conserva el nombre incluso si está vacío; al añadir elementos se copian a Pictures o Movies sin borrar el original.
+- Selección de mejores fotos: sugerencia local por resolución dentro de intervalos de tres segundos; no analiza personas ni elimina imágenes.
+- HEIF opcional al compartir desde Android 9; requiere codificador compatible. Los originales permanecen intactos.
+
+## Compilar
+
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 1.0 (1), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+
+```sh
+gradle :app:assembleDebug
+gradle :app:assembleRelease
+```
+
+## Publicación y firma
+
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v1.0.apk` en `v1.0`.
+
+Antes de publicar, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
+
+- `KEYSTORE_BASE64`: archivo JKS/PKCS12 de producción codificado en Base64.
+- `KEYSTORE_PASSWORD`
+- `KEY_ALIAS`
+- `KEY_PASSWORD`
+
+Conservar una copia segura del mismo almacén de claves para las actualizaciones. Nunca incluir la clave privada en Git. El workflow no publicará un APK sin firma de producción. Para firmar localmente, establecer las mismas variables de contraseña y alias, y `KEYSTORE_PATH` con la ruta absoluta del almacén.
+
+El logo proviene de la imagen suministrada para este proyecto; se utiliza como icono adaptativo sobre fondo blanco y en las densidades estándar.
+
+[Descargas en GitHub Releases](https://github.com/narcysolopez-dev/Galeria/releases)
