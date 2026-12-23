@@ -11,8 +11,8 @@ android {
         applicationId = "com.galeria.plus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "2.9"
+        versionCode = 20
+        versionName = "3.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {
@@ -42,6 +42,7 @@ android {
     packaging { resources.excludes += setOf("META-INF/AL2.0", "META-INF/LGPL2.1") }
 }
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.compose.foundation:foundation")

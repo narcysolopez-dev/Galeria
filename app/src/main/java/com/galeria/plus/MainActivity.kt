@@ -296,7 +296,6 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         scope.launch {
             try {
                 when(mode) {
-                    "Collage" -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { collage(context,chosen) }
                     "Clip" -> createClip(context,chosen,settings[Pref.seconds] ?: 3)
                     else -> { chosen.forEach { copyToAlbum(context,it,albumName) }; context.prefs.edit { it[Pref.albums]=it[Pref.albums].orEmpty()+albumName } }
                 }
@@ -313,21 +312,23 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         // Mantener la cuadrícula compuesta detrás del visor conserva su scroll.
         Box(Modifier.fillMaxSize().then(if(viewing!=null)Modifier.clearAndSetSemantics{} else Modifier)) {
         if(multiSource!=null) {
-            MultiSelectionScreen(multiSource.orEmpty(),multiInitial,cols,loader,settings,onClose={multiSource=null;multiInitial=null},onChanged={multiSource=null;multiInitial=null;refresh++})
+            MultiSelectionScreen(multiSource.orEmpty(),multiInitial,cols,loader,settings,onClose={multiSource=null;multiInitial=null},onChanged={multiSource=null;multiInitial=null;refresh++},collageSource=sorted)
+        } else if(action=="Collage") {
+            CollageFlow(sorted,cols,loader,onClose={action=null;selected=emptySet()},onSaved={action=null;selected=emptySet();refresh++})
         } else if(settingsOpen) {
             SettingsScreen(settings,{settingsOpen=false})
         } else {
             Box(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Column(Modifier.fillMaxSize()) {
                     if(action!=null) {
-                        TopAppBar(title={Text("${action} · ${selected.size}")},navigationIcon={ IconButton({action=null;selected=emptySet()},enabled=!busy){Icon(Icons.Default.ArrowBack,"Volver")} },actions={if(settings[Pref.best]==true && action in listOf("Collage","Clip")) IconButton({
+                        TopAppBar(title={Text("${action} · ${selected.size}")},navigationIcon={ IconButton({action=null;selected=emptySet()},enabled=!busy){Icon(Icons.Default.ArrowBack,"Volver")} },actions={if(settings[Pref.best]==true && action=="Clip") IconButton({
                             val best=sorted.filter{!it.video}.groupBy{it.date/3000}.values.mapNotNull{batch->batch.maxByOrNull{it.width.toLong()*it.height}}
-                            selected=best.take(if(action=="Collage")9 else 30).map{it.uri}.toSet()
+                            selected=best.take(30).map{it.uri}.toSet()
                         },enabled=!busy){Icon(Icons.Default.AutoAwesome,"Seleccionar mejores fotos")}
-                        TextButton(::saveSelection,enabled=selected.isNotEmpty()&&!busy&&(action!="Collage"||selected.size>=2)){Text("Guardar")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
-                        val choices by rememberComputedState(emptyList<Medium>(),action,sorted) { withContext(Dispatchers.IO){if(action=="Collage"||action=="Clip") sorted.filter{!it.video} else sorted} }
+                        TextButton(::saveSelection,enabled=selected.isNotEmpty()&&!busy){Text("Guardar")}},colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background))
+                        val choices by rememberComputedState(emptyList<Medium>(),action,sorted) { withContext(Dispatchers.IO){if(action=="Clip") sorted.filter{!it.video} else sorted} }
                         PhotoGrid(choices,cols,loader,selected=selected,selecting=true,onClick={item ->
-                            if(!busy) { if(item.uri in selected) selected=selected-item.uri else if(selected.size < (if(action=="Collage") 9 else if(action=="Clip") 30 else Int.MAX_VALUE)) selected=selected+item.uri }
+                            if(!busy) { if(item.uri in selected) selected=selected-item.uri else if(selected.size < (if(action=="Clip") 30 else Int.MAX_VALUE)) selected=selected+item.uri }
                         })
                     } else if(organizer!=null) {
                         val section=organizer!!

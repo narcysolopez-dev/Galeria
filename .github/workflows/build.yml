@@ -35,7 +35,7 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Verificar y compilar
-        run: gradle --no-daemon :app:lintRelease :app:assembleRelease
+        run: gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
       - name: Firmar y verificar APK
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v2.9.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v2.9.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v3.0.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v3.0.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.9 >/dev/null 2>&1; then
-            gh release upload v2.9 Galeria-v2.9.apk --clobber
+          if gh release view v3.0 >/dev/null 2>&1; then
+            gh release upload v3.0 Galeria-v3.0.apk --clobber
           else
-            gh release create v2.9 Galeria-v2.9.apk --target "$GITHUB_SHA" --title "Galería 2.9" --notes "Diálogo de gestión multimedia más compacto, sin subtítulo, esquinas cuadradas y tipografía sans-serif ligera."
+            gh release create v3.0 Galeria-v3.0.apk --target "$GITHUB_SHA" --title "Galería 3.0" --notes "Editor de collage de 1 a 6 fotos, selección por fotos y álbumes, plantillas de póster, diseño y rollo de película, ajustes por celda y exportación JPEG de alta calidad."
           fi

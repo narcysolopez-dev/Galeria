@@ -42,7 +42,7 @@ import java.time.LocalDate
 private val selectionBlue=Color(0xFF0A74E6)
 
 @Composable
-internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,loader:ImageLoader,settings:Preferences,onClose:()->Unit,onChanged:()->Unit) {
+internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,loader:ImageLoader,settings:Preferences,onClose:()->Unit,onChanged:()->Unit,collageSource:List<Medium> = source) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     val dark=MaterialTheme.colorScheme.background==Color.Black
@@ -53,6 +53,7 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
     var albumName by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var collageOpen by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf(false) }
     var directlyRemoved by remember { mutableStateOf(false) }
     var legacyQueue by remember { mutableStateOf<List<Medium>>(emptyList()) }
@@ -61,6 +62,10 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
     val visible by rememberComputedState(source,source,recent) { withContext(Dispatchers.IO){if(recent)source.filter{!it.day.isBefore(LocalDate.now().minusDays(29))} else source} }
     val chosen=remember(source,selected){source.filter{it.uri in selected}}
     val locked=busy || pending
+    if(collageOpen) {
+        CollageFlow(collageSource,cols,loader,onClose={collageOpen=false},onSaved=onChanged,initial=chosen)
+        return
+    }
     fun toggle(items:List<Medium>) {
         if(locked)return
         val ids=items.map{it.uri}.toSet()
@@ -196,9 +201,9 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
     if(dialog=="create") AlertDialog(onDismissRequest={dialog=""},title={Text("Creatividad")},text={
         Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Text("Selecciona solo fotos para crear un collage o un clip.")
-            TextButton(enabled=chosen.size in 2..9 && chosen.none{it.video},onClick={
-                dialog="";work {withContext(Dispatchers.IO){collage(context,chosen)};onChanged()}
-            }){Text("Collage (2–9 fotos)")}
+            TextButton(enabled=chosen.size in 1..6 && chosen.none{it.video},onClick={
+                dialog="";collageOpen=true
+            }){Text("Collage (1–6 fotos)")}
             TextButton(enabled=chosen.size in 1..30 && chosen.none{it.video},onClick={
                 dialog="";work {createClip(context,chosen,settings[Pref.seconds]?:3);onChanged()}
             }){Text("Clip (1–30 fotos)")}

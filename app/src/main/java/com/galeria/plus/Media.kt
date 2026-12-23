@@ -6,10 +6,7 @@ import android.content.Context
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.ImageDecoder
-import android.graphics.Paint
-import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -28,8 +25,6 @@ import java.io.File
 import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.ceil
-import kotlin.math.sqrt
 
 val Context.prefs by preferencesDataStore("galeria")
 object Pref {
@@ -151,23 +146,4 @@ suspend fun copyToAlbum(context: Context, item: Medium, album: String) {
     saveMedia(context,item.name,item.mime.ifBlank { if(item.video) "video/mp4" else "image/jpeg" },album) { out ->
         context.contentResolver.openInputStream(item.uri)!!.use { it.copyTo(out) }
     }
-}
-suspend fun collage(context: Context, items: List<Medium>) {
-    val n = ceil(sqrt(items.size.toDouble())).toInt()
-    val side = 600
-    val rows = ceil(items.size.toDouble()/n).toInt()
-    val canvasBitmap = Bitmap.createBitmap(n*side,rows*side,Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(canvasBitmap)
-    canvas.drawColor(android.graphics.Color.WHITE)
-    try {
-        items.forEachIndexed { i,item ->
-            val source = bitmap(context,item.uri,side*2)
-            val crop = minOf(source.width,source.height)
-            val x = (source.width-crop)/2; val y = (source.height-crop)/2
-            val left = i%n*side; val top = i/n*side
-            canvas.drawBitmap(source, Rect(x,y,x+crop,y+crop), Rect(left+3,top+3,left+side-3,top+side-3), Paint(Paint.FILTER_BITMAP_FLAG))
-            source.recycle()
-        }
-        saveMedia(context,"Collage_${System.currentTimeMillis()}.jpg","image/jpeg","Galería") { canvasBitmap.compress(Bitmap.CompressFormat.JPEG,92,it) }
-    } finally { canvasBitmap.recycle() }
 }

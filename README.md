@@ -8,7 +8,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Álbumes, filtro Cámara, orden y tamaño de cuadrícula. El selector Todo | Cámara usa tonos neutros según el tema, se oculta al avanzar hacia fotos antiguas y reaparece al retroceder o llegar al inicio.
 - Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado. Al abrir una foto o vídeo, se expande desde su miniatura (200 ms); al deslizar hacia abajo una foto sin zoom o la vista previa de un vídeo, sigue el dedo en X e Y, reduce su escala, desvanece el fondo para mostrar la cuadrícula y oculta las cortinas. Si superas 100 dp (o lo haces con un gesto rápido) vuela hacia su miniatura; si no, regresa con un resorte.
 - Carga de miniaturas de 300 × 300, caché global de Coil (28 % del presupuesto de memoria y hasta 128 MiB en disco), reutilización de miniaturas mientras se decodifica la imagen del visor, claves estables y agrupaciones en segundo plano.
-- Collage y clip MP4 de fotos, guardados localmente.
+- Collage de 1 a 6 fotos con selección por fotos/álbumes, editor de fondo negro con acento amarillo, plantillas de Póster, Diseño y Rollo de película, márgenes, relaciones de aspecto, zoom y arrastre por celda, reemplazo, espejo y rotación. Exportación JPEG (calidad 96) a Pictures/Galería mediante MediaStore; originales intactos. Clip MP4 de fotos guardado localmente.
 - Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
 - Vídeos con fotograma inicial y reproducción solamente al pulsar Play; recorte como copia. Toque simple alterna las cortinas tanto en vista previa como durante la reproducción; los controles también se ocultan tras tres segundos de reproducción sin interacción. Los toques progresivos conservan los saltos sin alternar la visibilidad.
 - Selección múltiple por pulsación prolongada en Fotos y dentro de álbumes: Todos/Reciente (últimos 30 días), selección por fecha, compartir, creatividad con fotos, copiar a un álbum y eliminar.
@@ -26,7 +26,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.9 (19), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.0 (20), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -35,9 +35,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.9.apk` en `v2.9`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.0.apk` en `v3.0`.
 
-La versión 2.9 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.0 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 
