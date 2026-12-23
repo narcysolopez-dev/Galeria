@@ -108,22 +108,24 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
         } catch(e:kotlinx.coroutines.CancellationException){throw e}
         catch(_:Exception){legacyQueue=emptyList();busy=false;if(legacyRemoved>0)onChanged() else notice="No se pudo eliminar"}
     }
-    fun remove() {
+    fun remove(confirmedInApp:Boolean=false) {
         if(locked || chosen.isEmpty())return
         if(Build.VERSION.SDK_INT>=30) {
             if(chosen.size>2000) {notice="Selecciona como máximo 2000 elementos por eliminación.";return}
             work {
-                if(!ensureMediaManagement(context))return@work
+                if(!confirmedInApp && hasMediaManagement(context)) {dialog="delete";return@work}
+                if(confirmedInApp && !hasMediaManagement(context)) {notice="El permiso de gestión ha cambiado. Vuelve a pulsar Eliminar.";return@work}
                 if(chosen.any{it.trashed} && chosen.any{!it.trashed}) {
                     notice="Selecciona elementos de la papelera o de la galería, no ambos.";return@work
                 }
-                val remaining=if(Build.VERSION.SDK_INT>=31) withContext(Dispatchers.IO) {
+                val remaining=if(confirmedInApp) withContext(Dispatchers.IO) {
                     chosen.filterNot{tryTrashDirectly(context,it)}
                 } else chosen
                 directlyRemoved=remaining.size<chosen.size
                 if(remaining.isEmpty()){directlyRemoved=false;onChanged();return@work}
-                if(!ensureMediaManagement(context)) {
+                if(confirmedInApp && !hasMediaManagement(context)) {
                     if(directlyRemoved){directlyRemoved=false;onChanged()}
+                    else notice="El permiso de gestión ha cambiado. Vuelve a pulsar Eliminar."
                     return@work
                 }
                 try {
@@ -170,14 +172,12 @@ internal fun MultiSelectionScreen(source:List<Medium>,initial:Uri?,cols:Int,load
             SelectionAction(Modifier.weight(1f),R.drawable.selection_flower,"Creatividad",foreground,chosen.isNotEmpty()&&!locked) {dialog="create"}
             SelectionAction(Modifier.weight(1f),R.drawable.selection_album,"Añadir al álbum",foreground,chosen.isNotEmpty()&&!locked) {albumName="";dialog="album"}
             SelectionAction(Modifier.weight(1f),R.drawable.photo_delete,"Eliminar",foreground,chosen.isNotEmpty()&&!locked) {
-                if(ensureMediaManagement(context)) {
-                    if(Build.VERSION.SDK_INT>=31 || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
-                }
+                if(hasMediaManagement(context) || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
             }
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth(),color=selectionBlue)
     }
-    if(dialog=="delete") DeletePhotoConfirmation(chosen.size,chosen.all{it.trashed},{dialog=""},{dialog="";remove()})
+    if(dialog=="delete") DeletePhotoConfirmation(chosen.size,chosen.all{it.trashed},{dialog=""},{dialog="";remove(confirmedInApp=true)})
     if(dialog=="album") {
         val safe=albumName.trim().isNotBlank() && albumName.trim() !in listOf(".","..") && albumName.none{it=='/'||it=='\\'||it.isISOControl()}
         AlertDialog(onDismissRequest={dialog=""},title={Text("Añadir al álbum")},text={

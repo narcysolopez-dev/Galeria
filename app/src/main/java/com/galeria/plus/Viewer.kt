@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.view.ViewConfiguration
+import android.view.WindowManager
 import kotlinx.coroutines.Job
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -313,6 +314,13 @@ import java.io.File
     val context=LocalContext.current
     val lifecycle=LocalLifecycleOwner.current
     val player=remember(item.uri){ExoPlayer.Builder(context).build().apply { setMediaItem(MediaItem.fromUri(item.uri));seekTo(startPosition.coerceAtLeast(0L));prepare();playWhenReady=true }}
+    var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
+    val window=(context as MainActivity).window
+    DisposableEffect(window,isPlaying) {
+        if(isPlaying) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
     var position by remember { mutableLongStateOf(startPosition) }
     var duration by remember { mutableLongStateOf(item.duration.coerceAtLeast(1)) }
     var wantsPlayback by remember { mutableStateOf(true) }
@@ -345,12 +353,16 @@ import java.io.File
     }
     DisposableEffect(player,lifecycle) {
         val listener=object:Player.Listener {
-            override fun onIsPlayingChanged(isPlaying:Boolean) { latestPlaying(isPlaying,player.playWhenReady) }
-            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int) { latestPlaying(player.isPlaying,playWhenReady) }
+            override fun onIsPlayingChanged(playing:Boolean) {
+                isPlaying=playing
+                if(!playing) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                latestPlaying(playing,player.playWhenReady)
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady:Boolean,reason:Int) { isPlaying=player.isPlaying;latestPlaying(player.isPlaying,playWhenReady) }
             override fun onPlaybackStateChanged(playbackState:Int) { if(playbackState==Player.STATE_ENDED)latestEnded() }
             override fun onPlayerError(e:androidx.media3.common.PlaybackException){error=true;latestShow()}
         }
-        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP) player.pause()}
+        val observer=LifecycleEventObserver{_,event->if(event==Lifecycle.Event.ON_STOP) { player.pause();window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }}
         player.addListener(listener);lifecycle.lifecycle.addObserver(observer)
         latestPlaying(player.isPlaying,player.playWhenReady)
         onDispose { lifecycle.lifecycle.removeObserver(observer);player.removeListener(listener);player.release();latestPlaying(false,false);latestScrubbing(false) }

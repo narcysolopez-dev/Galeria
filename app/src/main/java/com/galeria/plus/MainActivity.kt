@@ -190,13 +190,20 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         onDispose { lifecycle.lifecycle.removeObserver(observer) }
     }
     var requested by rememberSaveable { mutableStateOf(false) }
-    // Primer inicio: 1) permiso de multimedia (arriba); 2) cuando ya está concedido, una única vez,
-    // se abre la pantalla de gestión multimedia (Android 12+) para eliminar sin doble confirmación.
-    // La clave del efecto es solo `allowed`: guardar la bandera no debe cancelar el lanzamiento.
-    LaunchedEffect(allowed) {
-        if(allowed && Build.VERSION.SDK_INT>=31 && settings[Pref.managePrompted]!=true) {
-            context.prefs.edit { it[Pref.managePrompted]=true }
-            if(!hasMediaManagement(context)) openMediaManagement(context)
+    var manageDecisionMade by rememberSaveable { mutableStateOf(false) }
+    val managesMedia=remember(refresh,allowed){hasMediaManagement(context)}
+    val showManagePrompt=allowed && Build.VERSION.SDK_INT>=31 && !managesMedia &&
+        !manageDecisionMade && settings[Pref.managePrompted]!=true
+    fun decideMediaManagement(grant:Boolean) {
+        manageDecisionMade=true
+        scope.launch {
+            try { context.prefs.edit { it[Pref.managePrompted]=true } }
+            catch(_:java.io.IOException) {
+                android.widget.Toast.makeText(context,"No se pudo guardar la preferencia.",android.widget.Toast.LENGTH_SHORT).show()
+            }
+            if(grant && !openMediaManagement(context)) {
+                android.widget.Toast.makeText(context,"No se pudieron abrir los ajustes de gestión multimedia.",android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
     LaunchedEffect(Unit) { if(!allowed && !requested) { requested=true; request.launch(permissions()) } }
@@ -429,6 +436,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         viewing?.let { v -> Viewer(v.items,v.index,settings,loader,thumbBounds) { viewing=null } }
         }
     }
+    if(showManagePrompt) MediaManagementPrompt(onAllow={decideMediaManagement(true)},onDecline={decideMediaManagement(false)})
     when(dialog) {
         "Crear un álbum" -> AlertDialog(onDismissRequest={dialog=null},title={Text("Crear un álbum")},text={OutlinedTextField(albumName,{albumName=it},label={Text("Nombre del álbum")},singleLine=true,isError=albumName.any{it in "/\\:"})},confirmButton={TextButton(enabled=albumName.isNotBlank()&&albumName.none{it in "/\\:"}&&albumName.trim() !in listOf(".",".."),onClick={
             albumName=albumName.trim(); dialog=null

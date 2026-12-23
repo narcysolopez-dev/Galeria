@@ -7,7 +7,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
 import android.provider.Settings
-import android.widget.Toast
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -37,11 +38,26 @@ internal fun openMediaManagement(context:Context):Boolean {
     return false
 }
 
-internal fun ensureMediaManagement(context:Context):Boolean {
-    if(Build.VERSION.SDK_INT<31 || hasMediaManagement(context))return true
-    Toast.makeText(context,"Activa el permiso de gestión multimedia para eliminar con una sola confirmación. Después, vuelve a Galería.",Toast.LENGTH_LONG).show()
-    openMediaManagement(context)
-    return false
+@Composable internal fun MediaManagementPrompt(onAllow:()->Unit,onDecline:()->Unit) {
+    Dialog(onDismissRequest=onDecline,properties=DialogProperties(dismissOnClickOutside=false)) {
+        Surface(color=Color(0xFF363638),shape=RoundedCornerShape(24.dp),modifier=Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Icon(Icons.Default.PhotoLibrary,contentDescription=null,tint=Color(0xFFEBA5A5),modifier=Modifier.size(38.dp))
+                Spacer(Modifier.height(18.dp))
+                Text("¿Quieres permitir que Galería administre y elimine fotos sin pedir confirmación adicional?",color=Color.White,fontSize=19.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center,lineHeight=25.sp)
+                Spacer(Modifier.height(24.dp))
+                Button(onClick=onAllow,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                    shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF2979FF),contentColor=Color.White)) {
+                    Text("PERMITIR",fontWeight=FontWeight.Medium)
+                }
+                Spacer(Modifier.height(8.dp))
+                Button(onClick=onDecline,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                    shape=RoundedCornerShape(12.dp),colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF505054),contentColor=Color.White)) {
+                    Text("NO PERMITIR",fontWeight=FontWeight.Medium)
+                }
+            }
+        }
+    }
 }
 
 // MANAGE_MEDIA permite solicitudes silenciosas, pero no concede escritura directa

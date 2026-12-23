@@ -20,12 +20,13 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Retrato y Selfies: clasificación local por nombres de archivos/carpetas; no reconoce rostros. Elementos eliminados consulta la papelera visible de MediaStore (Android 11+); Álbumes redundantes muestra álbumes creados vacíos y nombres iguales en rutas distintas, sin borrar nada.
 - Álbumes nuevos: se conserva el nombre incluso si está vacío; al añadir elementos se copian a Pictures o Movies sin borrar el original.
 - Selección de mejores fotos: sugerencia local por resolución dentro de intervalos de tres segundos; no analiza personas ni elimina imágenes.
-- Primer inicio: se solicita el permiso de multimedia y, una sola vez, la gestión multimedia (Android 12+) para eliminar sin doble confirmación; la bandera se guarda en DataStore.
+- Primer inicio: tras conceder acceso a multimedia se muestra un diálogo opcional de gestión multimedia (Android 12+). La decisión se guarda en DataStore. Si se rechaza, se usa la confirmación nativa al eliminar; el permiso puede activarse desde Ajustes.
+- Durante la reproducción de vídeo se mantiene la pantalla encendida en ambas orientaciones; se desactiva al pausar, terminar o salir.
 - HEIF opcional al compartir desde Android 9; requiere codificador compatible. Los originales permanecen intactos.
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.5 (15), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 2.6 (16), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -34,9 +35,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.5.apk` en `v2.5`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v2.6.apk` en `v2.6`.
 
-La versión 2.5 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 2.6 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

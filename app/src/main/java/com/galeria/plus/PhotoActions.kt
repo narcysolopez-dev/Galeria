@@ -120,13 +120,14 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             requestWrite(PendingWrite("rename",name),sender)
         }
     }
-    fun remove() = runLocal {
+    fun remove(confirmedInApp:Boolean=false) = runLocal {
         if(Build.VERSION.SDK_INT>=30) {
-            if(!ensureMediaManagement(context))return@runLocal
-            if(Build.VERSION.SDK_INT>=31 && withContext(Dispatchers.IO){tryTrashDirectly(context,item)}) {
+            if(!confirmedInApp && hasMediaManagement(context)) {dialog="delete";return@runLocal}
+            if(confirmedInApp && !hasMediaManagement(context)) {notice("El permiso de gestión ha cambiado. Vuelve a pulsar Eliminar.");return@runLocal}
+            if(confirmedInApp && withContext(Dispatchers.IO){tryTrashDirectly(context,item)}) {
                 onDeleted();return@runLocal
             }
-            if(!ensureMediaManagement(context))return@runLocal
+            if(confirmedInApp && !hasMediaManagement(context)) {notice("El permiso de gestión ha cambiado. Vuelve a pulsar Eliminar.");return@runLocal}
             val request=if(item.trashed) MediaStore.createDeleteRequest(context.contentResolver,listOf(item.uri))
                         else MediaStore.createTrashRequest(context.contentResolver,listOf(item.uri),true)
             requestWrite(PendingWrite("delete",automatic=true),request.intentSender)
@@ -178,15 +179,13 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
             }
             PhotoActionButton(Modifier,busy || pending!=null,R.drawable.photo_delete,"Eliminar",tint=idleIcon){
                 onMore(false)
-                if(ensureMediaManagement(context)) {
-                    if(Build.VERSION.SDK_INT>=31 || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
-                }
+                if(hasMediaManagement(context) || Build.VERSION.SDK_INT<29)dialog="delete" else remove()
             }
             PhotoActionButton(Modifier,busy,R.drawable.photo_more,"Más",if(more)Color(0xFF2979FF) else idleIcon){onMore(!more)}
         }
     }
       }
-    if(dialog=="delete") DeletePhotoConfirmation(1,item.trashed,{dialog=""},{dialog="";remove()})
+    if(dialog=="delete") DeletePhotoConfirmation(1,item.trashed,{dialog=""},{dialog="";remove(confirmedInApp=true)})
     else if(dialog.isNotEmpty()) {
         val title=when(dialog) {
             "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
