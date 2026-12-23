@@ -23,6 +23,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,27 +44,25 @@ internal fun openMediaManagement(context:Context):Boolean {
 
 @Composable internal fun MediaManagementPrompt(onAllow:()->Unit,onDecline:()->Unit) {
     Dialog(onDismissRequest=onDecline,properties=DialogProperties(dismissOnClickOutside=false)) {
-        Surface(color=Color(0xFF303134),shape=RoundedCornerShape(6.dp),modifier=Modifier.fillMaxWidth()) {
+        Surface(color=Color(0xFF303134),shape=RoundedCornerShape(2.dp),modifier=Modifier.fillMaxWidth()) {
             Column(Modifier.padding(22.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                 Icon(Icons.Default.PhotoLibrary,contentDescription=null,tint=Color(0xFFF2B8B5),modifier=Modifier.size(30.dp))
-                Spacer(Modifier.height(10.dp))
-                Text("Gestión multimedia de Galería",color=Color(0xFFF2B8B5),fontSize=12.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center)
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(18.dp))
                 Text(buildAnnotatedString {
                     append("¿Quieres permitir que ")
                     withStyle(SpanStyle(fontWeight=FontWeight.Bold)) { append("Galería") }
                     append(" administre y elimine fotos sin pedir confirmación adicional?")
-                },color=Color.White,fontSize=17.sp,fontWeight=FontWeight.Medium,textAlign=TextAlign.Center,lineHeight=22.sp)
+                },color=Color.White,fontSize=17.sp,fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Normal,textAlign=TextAlign.Center,lineHeight=22.sp)
                 Spacer(Modifier.height(24.dp))
                 val permissionColors=ButtonDefaults.buttonColors(containerColor=Color(0xFFFADAD8),contentColor=Color(0xFF1F1F1F))
                 Button(onClick=onAllow,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-                    shape=RoundedCornerShape(6.dp),colors=permissionColors) {
-                    Text("PERMITIR",fontSize=14.sp,fontWeight=FontWeight.Medium)
+                    shape=RoundedCornerShape(4.dp),colors=permissionColors) {
+                    Text("PERMITIR",fontSize=14.sp,fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium)
                 }
                 Spacer(Modifier.height(4.dp))
                 Button(onClick=onDecline,modifier=Modifier.fillMaxWidth().heightIn(min=52.dp),
-                    shape=RoundedCornerShape(6.dp),colors=permissionColors) {
-                    Text("NO PERMITIR",fontSize=14.sp,fontWeight=FontWeight.Medium)
+                    shape=RoundedCornerShape(4.dp),colors=permissionColors) {
+                    Text("NO PERMITIR",fontSize=14.sp,fontFamily=FontFamily.SansSerif,fontWeight=FontWeight.Medium)
                 }
             }
         }
