@@ -104,6 +104,7 @@ import java.io.File
     var viewportHeight by remember{mutableIntStateOf(0)}
     val viewerOrigin=remember{floatArrayOf(0f,0f)}
     var more by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
     var playingUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var resumePosition by remember { mutableLongStateOf(0L) }
     val renamed=remember { mutableStateMapOf<String,String>() }
@@ -178,7 +179,7 @@ import java.io.File
             activity.applySystemBars(dark=latestThemeDark,immersive=false)
         }
     }
-    SideEffect { activity.applySystemBars(dark=headerDark,immersive=landscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark) }
+    SideEffect { activity.applySystemBars(dark=editing || headerDark,immersive=!editing && (landscape || (selected.video && !controls)),navigationDark=editing || playback || !controls || headerDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;controls=true;resetVideoTimer();if(landscape) rotate(false) }
     LaunchedEffect(playback,isPlaying,controls,lastInteractionTime,scrubbing) {
         if(playback && isPlaying && controls && !scrubbing) {
@@ -192,6 +193,10 @@ import java.io.File
             val next= if(pager.currentPage<items.lastIndex) pager.currentPage+1 else if(settings[Pref.loop]==true) 0 else -1
             if(next>=0) pager.animateScrollToPage(next) else slideshow=false
         }
+    }
+    if(editing && !selected.video) {
+        ImageEditor(selected,onClose={editing=false;controls=true},onSaved={editing=false;controls=true;notice="Imagen editada guardada en Galería"})
+        return
     }
     Box(Modifier.fillMaxSize().onSizeChanged{viewportWidth=it.width;viewportHeight=it.height}.onGloballyPositioned{
         val origin=it.positionInRoot();viewerOrigin[0]=origin.x;viewerOrigin[1]=origin.y
@@ -268,7 +273,8 @@ import java.io.File
                 PhotoActions(
                     item=selected,settings=settings,visible=curtains,more=more,modifier=Modifier.align(Alignment.BottomCenter),
                     onMore={more=it},share=::shareSelected,onSlideshow={more=false;slideshow=true;controls=false},
-                    onRenamed={renamed[selected.uri.toString()]=it},onDeleted=close,notice={notice=it}
+                    onRenamed={renamed[selected.uri.toString()]=it},onDeleted=close,notice={notice=it},
+                    onEdit={more=false;slideshow=false;editing=true}
                 )
             }
         }

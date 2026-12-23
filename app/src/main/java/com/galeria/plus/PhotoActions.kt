@@ -74,7 +74,7 @@ private fun writePermission(context:Context,item:Medium,error:SecurityException)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,modifier:Modifier=Modifier,onMore:(Boolean)->Unit,
-                 share:()->Unit,onSlideshow:()->Unit,onRenamed:(String)->Unit,onDeleted:()->Unit,notice:(String)->Unit) {
+                 share:()->Unit,onSlideshow:()->Unit,onRenamed:(String)->Unit,onDeleted:()->Unit,notice:(String)->Unit,onEdit:()->Unit) {
     val context=LocalContext.current
     val scope=rememberCoroutineScope()
     var dialog by remember { mutableStateOf("") }
@@ -143,7 +143,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
         onMore(false)
         when(label) {
             "Añadir al álbum" -> {input="";dialog="album"}
-            "Ajustar" -> {rotation=0;dialog="adjust"}
+            "Ajustar" -> onEdit()
             "Recortar vídeo" -> {trimRange=0f..item.duration.coerceAtLeast(1L).toFloat();dialog="trim"}
             "Marca de agua protectora" -> {input="";dialog="watermark"}
             "Establecer como fondo de pantalla" -> dialog="wallpaper"
