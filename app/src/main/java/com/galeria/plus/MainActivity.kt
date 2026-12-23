@@ -38,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
@@ -386,7 +387,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                             Row(Modifier.weight(1f).selectableGroup(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
                                 listOf("Fotos","Álbumes","Vídeos").forEachIndexed { i,title ->
                                     Column(Modifier.weight(1f).height(52.dp).selectable(selected=pages.currentPage==i,role=Role.Tab,onClick={scope.launch { pages.animateScrollToPage(i) }}),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
-                                        Text(title,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(pages.currentPage==i) FontWeight.Medium else FontWeight.Normal,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
+                                        Text(title,fontSize=19.sp,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(pages.currentPage==i) FontWeight.SemiBold else FontWeight.Medium,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
                                         Spacer(Modifier.height(5.dp))
                                         Box(Modifier.width(25.dp).height(3.dp).clip(CircleShape).background(if(pages.currentPage==i) blue else Color.Transparent))
                                     }
@@ -560,10 +561,22 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
     }
 }
 @Composable internal fun Thumbnail(item:Medium,loader:ImageLoader,modifier:Modifier=Modifier) {
-    Box(modifier.background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier.background(if(item.video) Color(0xFF1C1C1E) else MaterialTheme.colorScheme.surface)) {
         val context=LocalContext.current
-        val request=remember(context,item.id,item.modified) { GalleryImages.thumbnail(context,item) }
-        AsyncImage(model=request,imageLoader=loader,contentDescription=item.name,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+        if(item.video){
+            var cover by remember(item.thumbnailKey,loader){mutableStateOf<android.graphics.Bitmap?>(null)}
+            LaunchedEffect(item.thumbnailKey,loader){
+                cover=try{VideoCovers.load(context.applicationContext,item,loader)}
+                catch(e:kotlinx.coroutines.CancellationException){throw e}
+                catch(_:Exception){null}
+            }
+            val frame=cover
+            if(frame!=null)Image(frame.asImageBitmap(),contentDescription=item.name,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+            else Icon(Icons.Default.Movie,contentDescription=item.name,tint=Color(0xFF929297),modifier=Modifier.align(Alignment.Center).size(24.dp))
+        }else{
+            val request=remember(context,item.id,item.modified) { GalleryImages.thumbnail(context,item) }
+            AsyncImage(model=request,imageLoader=loader,contentDescription=item.name,contentScale=ContentScale.Crop,modifier=Modifier.fillMaxSize())
+        }
         if(item.video) Row(Modifier.align(Alignment.BottomStart).padding(4.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha=.65f)).padding(horizontal=4.dp,vertical=2.dp),verticalAlignment=Alignment.CenterVertically) { Icon(Icons.Default.PlayArrow,null,tint=Color.White,modifier=Modifier.size(13.dp)); Text(durationLabel(item.duration),color=Color.White,fontSize=10.sp,maxLines=1) }
     }
 }

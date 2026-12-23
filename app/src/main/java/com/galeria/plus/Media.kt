@@ -45,7 +45,7 @@ object Pref {
 data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false, val modified: Long = 0L, val sizeBytes: Long = -1L) {
     // El URI incluye el tipo de colección y evita colisiones entre fotos y vídeos.
     val id: String = uri.toString()
-    val thumbnailKey: String = "thumb:$id:$modified"
+    val thumbnailKey: String = if(video) "video-cover-v2:$id:$modified:$sizeBytes:$duration" else "thumb:$id:$modified"
     val day: LocalDate = Instant.ofEpochMilli(date).atZone(ZoneId.systemDefault()).toLocalDate()
     val camera = path.contains("DCIM/Camera", true) || bucket.equals("Camera", true) || bucket.equals("Cámara", true)
     val screenshot = path.contains("Screenshot", true) || path.contains("Screenrecord", true) || bucket.contains("Captura", true)

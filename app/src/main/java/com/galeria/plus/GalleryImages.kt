@@ -22,8 +22,8 @@ internal object GalleryImages {
         }
     }
     fun thumbnail(context:Context,item:Medium):ImageRequest=ImageRequest.Builder(context)
-        .data(item.uri).size(300,300).memoryCacheKey(item.thumbnailKey).allowHardware(true).crossfade(false)
-        .apply { if(item.video)videoFrameMillis(0L) }.build()
+        .data(item.uri).size(if(item.video)320 else 300,if(item.video)320 else 300).memoryCacheKey(item.thumbnailKey).allowHardware(!item.video).crossfade(false)
+        .apply { if(item.video)videoFrameMillis(videoCoverTimes(item.duration).first()) }.build()
 
     fun full(context:Context,item:Medium,position:Long=0L):ImageRequest=ImageRequest.Builder(context)
         .data(item.uri).memoryCacheKey("full:${item.id}:${item.modified}:${if(item.video)position else 0L}")
