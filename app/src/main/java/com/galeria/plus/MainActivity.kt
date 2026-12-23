@@ -423,14 +423,11 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                         Text("${photoCount} fotos y ${photos.size-photoCount} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
                                         PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},bounds=thumbBounds,gridState=gridState,onClick={open(photos,it)})
                                     }
-                                    AnimatedVisibility(
+                                    AnimatedPhotoFilterPill(
                                         visible=showFilter || !gridState.canScrollBackward || photos.isEmpty(),
-                                        modifier=Modifier.align(Alignment.BottomCenter),
-                                        enter=slideInVertically(tween(180)){it}+fadeIn(tween(180)),
-                                        exit=slideOutVertically(tween(180)){it}+fadeOut(tween(180))
-                                    ) {
-                                        PhotoFilterPill(camera,onCameraChange={camera=it},modifier=Modifier.navigationBarsPadding().padding(bottom=16.dp))
-                                    }
+                                        camera=camera,onCameraChange={camera=it},
+                                        modifier=Modifier.align(Alignment.BottomCenter)
+                                    )
                                 } else Box(Modifier.fillMaxSize()) {
                                     LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(start=12.dp,end=12.dp,bottom=92.dp,top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                         items(main,key={"main:${it.name}"},contentType={"album"}) { AlbumCard(it,loader){albumOpen=it} }
@@ -482,6 +479,16 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
+@Composable private fun AnimatedPhotoFilterPill(visible:Boolean,camera:Boolean,onCameraChange:(Boolean)->Unit,modifier:Modifier=Modifier) {
+    AnimatedVisibility(
+        visible=visible,modifier=modifier,
+        enter=slideInVertically(tween(180)){it}+fadeIn(tween(180)),
+        exit=slideOutVertically(tween(180)){it}+fadeOut(tween(180))
+    ) {
+        PhotoFilterPill(camera,onCameraChange,modifier=Modifier.navigationBarsPadding().padding(bottom=16.dp))
+    }
+}
+
 @Composable private fun PhotoFilterPill(camera:Boolean,onCameraChange:(Boolean)->Unit,modifier:Modifier=Modifier) {
     val dark=MaterialTheme.colorScheme.background==Color.Black
     val shape=RoundedCornerShape(50)
