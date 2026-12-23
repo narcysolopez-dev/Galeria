@@ -192,8 +192,9 @@ private fun stateResetForSelection(state:CollageEditorState,count:Int) {
     }
     val bitmaps=photos.mapIndexed { index,photo ->
         key(index,photo.item.uri,photo.item.modified) {
-            val image by produceState<Bitmap?>(null,photo.item.uri,photo.item.modified) {
-                value=try{bitmap(context,photo.item.uri,960)}
+            var image by remember(photo.item.uri,photo.item.modified) { mutableStateOf<Bitmap?>(null) }
+            LaunchedEffect(photo.item.uri,photo.item.modified) {
+                image=try{bitmap(context,photo.item.uri,960)}
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){null}
             }
