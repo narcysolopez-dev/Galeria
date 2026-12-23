@@ -80,7 +80,6 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     var dialog by remember { mutableStateOf("") }
     var input by remember { mutableStateOf("") }
     var rotation by remember { mutableIntStateOf(0) }
-    var trimRange by remember(item.uri) { mutableStateOf(0f..item.duration.coerceAtLeast(1L).toFloat()) }
     var details by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<PendingWrite?>(null) }
@@ -144,7 +143,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
         when(label) {
             "Añadir al álbum" -> {input="";dialog="album"}
             "Ajustar" -> onEdit()
-            "Recortar vídeo" -> {trimRange=0f..item.duration.coerceAtLeast(1L).toFloat();dialog="trim"}
+            "Recortar vídeo" -> onEdit()
             "Marca de agua protectora" -> {input="";dialog="watermark"}
             "Establecer como fondo de pantalla" -> dialog="wallpaper"
             "Iniciar presentación de diapositivas" -> onSlideshow()
@@ -189,7 +188,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
     else if(dialog.isNotEmpty()) {
         val title=when(dialog) {
             "album"->"Añadir al álbum";"rename"->"Renombrar";"wallpaper"->"Establecer como fondo de pantalla"
-            "trim"->"Recortar vídeo";"adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
+            "adjust"->"Ajustar";"watermark"->"Marca de agua protectora";else->"Detalles"
         }
         val safeName=input.trim().isNotEmpty() && input.trim() !in listOf(".","..") && input.none{it=='/'||it=='\\'||it.isISOControl()}
         AlertDialog(onDismissRequest={dialog=""},title={Text(title)},text={
@@ -213,16 +212,11 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                             IconButton({rotation=(rotation+90)%360}){Icon(Icons.Outlined.RotateRight,"Girar a la derecha")}
                         }
                     }
-                    "trim" -> {
-                        Text("Selecciona el inicio y el final. Se guardará una copia del vídeo.")
-                        Text("${durationLabel(trimRange.start.toLong())} – ${durationLabel(trimRange.endInclusive.toLong())}")
-                        RangeSlider(value=trimRange,onValueChange={trimRange=it},valueRange=0f..item.duration.coerceAtLeast(1L).toFloat())
-                    }
                     "details" -> Text(details)
                 }
             }
         },confirmButton={
-            TextButton(enabled=when(dialog){"album","rename"->safeName;"watermark"->input.isNotBlank();"trim"->trimRange.endInclusive-trimRange.start>=100f;else->true},onClick={
+            TextButton(enabled=when(dialog){"album","rename"->safeName;"watermark"->input.isNotBlank();else->true},onClick={
                 val action=dialog;val value=input.trim();dialog=""
                 when(action) {
                     "album" -> runLocal {copyToAlbum(context,item,value);context.prefs.edit{it[Pref.albums]=it[Pref.albums].orEmpty()+value};notice("Foto añadida al álbum")}
@@ -235,10 +229,9 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                             try{manager.setBitmap(b,null,true,WallpaperManager.FLAG_SYSTEM)}finally{b.recycle()}
                         };notice("Fondo de pantalla establecido")
                     }
-                    "trim" -> runLocal {trimVideo(context,item,trimRange.start.toLong(),trimRange.endInclusive.toLong());notice("Copia del vídeo guardada en Galería")}
                     "adjust","watermark" -> runLocal {saveEditedPhoto(context,item,if(action=="adjust")rotation else 0,if(action=="watermark")value else "");notice("Copia guardada en Galería")}
                 }
-            }){Text(if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark"||dialog=="trim")"Guardar copia" else "Aceptar")}
+            }){Text(if(dialog=="details")"Cerrar" else if(dialog=="adjust"||dialog=="watermark")"Guardar copia" else "Aceptar")}
         },dismissButton={if(dialog!="details")TextButton({dialog=""}){Text("Cancelar")}})
     }
 }

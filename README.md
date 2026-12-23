@@ -26,9 +26,11 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Durante la reproducción de vídeo se mantiene la pantalla encendida en ambas orientaciones; se desactiva al pausar, terminar o salir.
 - HEIF opcional al compartir desde Android 9; requiere codificador compatible. Los originales permanecen intactos.
 
+- Editor de vídeo local desde las tijeras del visor: recorte con fotogramas, rotación, 23 filtros, títulos personalizados y estilos, música propia o tres bucles instrumentales generados localmente, silencio del audio original y ocho proporciones. Media3 aplica los efectos en la vista previa y exporta una copia MP4 a Movies/Galería. La exportación depende de los códecs y recursos disponibles en el dispositivo.
+
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.4 (24), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.5 (25), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -37,9 +39,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.4.apk` en `v3.4`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.5.apk` en `v3.5`.
 
-La versión 3.4 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.5 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

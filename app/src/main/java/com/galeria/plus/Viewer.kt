@@ -194,6 +194,11 @@ import java.io.File
             if(next>=0) pager.animateScrollToPage(next) else slideshow=false
         }
     }
+    if(editing && selected.video) {
+        BackHandler { editing=false; controls=true }
+        VideoEditor(selected,onClose={editing=false;controls=true},onSaved={editing=false;controls=true;notice="Vídeo editado guardado en Galería"})
+        return
+    }
     if(editing && !selected.video) {
         ImageEditor(selected,onClose={editing=false;controls=true},onSaved={editing=false;controls=true;notice="Imagen editada guardada en Galería"})
         return
