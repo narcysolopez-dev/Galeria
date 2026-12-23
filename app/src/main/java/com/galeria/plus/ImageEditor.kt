@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -67,7 +68,7 @@ private val editPalette=listOf(0xFFFFFFFF,0xFF000000,0xFFE93642,0xFFFF5135,0xFFF
     var textDialog by remember{mutableStateOf<EditLayer?>(null)}
     var recents by remember{mutableStateOf(emptyList<String>())}
     val showing=draft
-    val toolScroll=rememberScrollState()
+    val toolScroll=rememberLazyListState()
     fun update(o:EditOp){draft=o}
     fun cancelTool(){draft=null;selectedLayer=-1;activeStroke=emptyList()}
     fun back(){if(busy)return;if(draft!=null)cancelTool() else if(history.isNotEmpty())discard=true else onClose()}

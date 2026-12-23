@@ -10,7 +10,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado. Al abrir una foto o vídeo, se expande desde su miniatura (200 ms); al deslizar hacia abajo una foto sin zoom o la vista previa de un vídeo, sigue el dedo en X e Y, reduce su escala, desvanece el fondo para mostrar la cuadrícula y oculta las cortinas. Si superas 100 dp (o lo haces con un gesto rápido) vuela hacia su miniatura; si no, regresa con un resorte.
 - Carga de miniaturas de fotos de 300 × 300 y vídeos de hasta 320 px, caché global de Coil (28 % del presupuesto de memoria y hasta 128 MiB en disco), reutilización de miniaturas mientras se decodifica la imagen del visor, claves estables y agrupaciones en segundo plano. Las portadas de vídeo evitan el inicio negro: fotograma posterior, respaldo local de ContentResolver/MediaMetadataRetriever en IO, rechazo de cuadros casi negros, caché de portadas válidas de hasta 64 MiB y marcador gris con icono mientras cargan o si el códec no permite extraer una imagen. Pestañas principales de 19 sp, seminegrita activa y peso medio inactivo.
 - Collage de 1 a 6 fotos con selección por fotos/álbumes, editor de fondo negro con acento amarillo, plantillas de Póster, Diseño y Rollo de película, márgenes, relaciones de aspecto, zoom y arrastre por celda, reemplazo, espejo y rotación. Exportación JPEG (calidad 96) a Pictures/Galería mediante MediaStore; originales intactos. Clip MP4 de fotos guardado localmente.
-- Editor de imágenes offline desde Editar o Ajustar: belleza selectiva por tonos de piel, recorte e inclinación, filtros, ajustes, cielo procedural, borrador por difusión local para manchas pequeñas, calcomanías vectoriales originales, garabato, texto, marcos y mosaicos. Iconos vectoriales propios de trazo fino, cuadrícula de calcomanías, carruseles de proporciones y filtros, controles de intensidad amarillos y navegación de herramientas desplazable. Deshacer, confirmar/cancelar cada herramienta y guardar una copia JPEG de calidad 96 (hasta 4096 px por lado según la memoria disponible). Sin modelos de IA ni descargas; cielo y retoque usan heurísticas y no segmentación semántica.
+- Editor de imágenes offline desde Editar o Ajustar: belleza selectiva por tonos de piel, recorte e inclinación, filtros, ajustes, cielo procedural, borrador por difusión local para manchas pequeñas, calcomanías vectoriales originales, garabato, texto, marcos y mosaicos. Barra principal con 11 iconos vectoriales propios de trazo fino (24 dp), círculos de 56 dp y etiquetas de una línea; cuadrícula de calcomanías, carruseles de proporciones y filtros, controles de intensidad amarillos y navegación de herramientas desplazable. Deshacer, confirmar/cancelar cada herramienta y guardar una copia JPEG de calidad 96 (hasta 4096 px por lado según la memoria disponible). Sin modelos de IA ni descargas; cielo y retoque usan heurísticas y no segmentación semántica.
 - Temas Automático, Oscuro y Claro. Preferencias DataStore cargadas antes de mostrar la galería.
 - Vídeos con fotograma inicial y reproducción solamente al pulsar Play; recorte como copia. Toque simple alterna las cortinas tanto en vista previa como durante la reproducción; los controles también se ocultan tras tres segundos de reproducción sin interacción. Los toques progresivos conservan los saltos sin alternar la visibilidad.
 - Selección múltiple por pulsación prolongada en Fotos y dentro de álbumes: Todos/Reciente (últimos 30 días), selección por fecha, compartir, creatividad con fotos, copiar a un álbum y eliminar.
@@ -30,7 +30,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.5 (25), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.6 (26), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -39,9 +39,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.5.apk` en `v3.5`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.6.apk` en `v3.6`.
 
-La versión 3.5 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.6 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

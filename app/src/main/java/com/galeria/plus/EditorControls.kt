@@ -3,6 +3,9 @@ package com.galeria.plus
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +25,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -40,17 +44,38 @@ private val edge = Color(0xFF3A3A40)
 @Composable internal fun EditorIcon(@DrawableRes id:Int,label:String?,modifier:Modifier=Modifier,tint:Color=Color.White){
     Icon(painterResource(id),label,modifier,tint=tint)
 }
-@Composable internal fun EditorTools(scroll:ScrollState,enabled:Boolean,open:(EditTool)->Unit){
+// Keep these toolbar-only assets separate from icons in tool-specific panels.
+@DrawableRes private fun toolbarIcon(tool:EditTool):Int=when(tool){
+    EditTool.BEAUTY->R.drawable.toolbar_beauty;EditTool.CROP->R.drawable.toolbar_crop
+    EditTool.FILTER->R.drawable.toolbar_filter;EditTool.ADJUST->R.drawable.toolbar_adjust
+    EditTool.SKY->R.drawable.toolbar_sky;EditTool.ERASE->R.drawable.toolbar_erase
+    EditTool.STICKER->R.drawable.toolbar_sticker;EditTool.DRAW->R.drawable.toolbar_draw
+    EditTool.TEXT->R.drawable.toolbar_text;EditTool.FRAME->R.drawable.toolbar_frame
+    EditTool.MOSAIC->R.drawable.toolbar_mosaic
+}
+@Composable internal fun EditorTools(scroll:LazyListState,enabled:Boolean,open:(EditTool)->Unit){
     BoxWithConstraints(Modifier.fillMaxWidth()){
-        val itemWidth=((maxWidth-40.dp)/5).coerceIn(64.dp,102.dp)
-        Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal=12.dp,vertical=16.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-            EditTool.entries.forEach{tool->
-                Column(Modifier.width(itemWidth).clip(RoundedCornerShape(14.dp)).clickable(enabled=enabled,role=Role.Button){open(tool)}.padding(vertical=6.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                    Box(Modifier.size(49.dp).background(tile,RoundedCornerShape(16.dp)),contentAlignment=Alignment.Center){
-                        EditorIcon(editIcon(tool),null,Modifier.size(25.dp),tint=if(enabled)Color.White else Color.Gray)
+        val itemWidth=((maxWidth-40.dp)/5).coerceIn(66.dp,100.dp)
+        LazyRow(
+            modifier=Modifier.fillMaxWidth().background(Color.Black),
+            state=scroll,
+            contentPadding=PaddingValues(horizontal=12.dp,vertical=16.dp),
+            horizontalArrangement=Arrangement.spacedBy(4.dp)
+        ){
+            items(EditTool.entries,key={it.name}){tool->
+                Column(
+                    Modifier.width(itemWidth).clickable(enabled=enabled,role=Role.Button){open(tool)}.padding(vertical=6.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally
+                ){
+                    Box(Modifier.size(56.dp).background(Color(0xFF222224),CircleShape),contentAlignment=Alignment.Center){
+                        EditorIcon(toolbarIcon(tool),null,Modifier.size(24.dp),tint=if(enabled)Color.White else Color.Gray)
                     }
                     Spacer(Modifier.height(9.dp))
-                    Text(tool.label,Modifier.fillMaxWidth().heightIn(min=32.dp).padding(horizontal=2.dp),fontSize=11.5.sp,lineHeight=14.sp,fontWeight=FontWeight.Normal,textAlign=TextAlign.Center,color=if(enabled)idle else Color.Gray,maxLines=2)
+                    Text(
+                        tool.label,Modifier.fillMaxWidth().heightIn(min=25.dp).padding(horizontal=1.dp),
+                        fontSize=11.5.sp,lineHeight=14.sp,fontWeight=FontWeight.Normal,textAlign=TextAlign.Center,
+                        color=if(enabled)Color(0xFFC8C8CC) else Color.Gray,maxLines=1,overflow=TextOverflow.Ellipsis
+                    )
                 }
             }
         }
