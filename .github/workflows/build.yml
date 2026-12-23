@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v3.6.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v3.6.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v3.7.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v3.7.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v3.6 >/dev/null 2>&1; then
-            gh release upload v3.6 Galeria-v3.6.apk --clobber
+          if gh release view v3.7 >/dev/null 2>&1; then
+            gh release upload v3.7 Galeria-v3.7.apk --clobber
           else
-            gh release create v3.6 Galeria-v3.6.apk --target "$GITHUB_SHA" --title "Galería 3.6" --notes "Barra de herramientas del editor de imágenes: 11 iconos vectoriales propios de trazo fino, botones circulares y etiquetas de una línea."
+            gh release create v3.7 Galeria-v3.7.apk --target "$GITHUB_SHA" --title "Galería 3.7" --notes "Ajuste del espaciado de los cinco botones inferiores del visor de fotos y la vista previa de vídeo, en ambos temas."
           fi

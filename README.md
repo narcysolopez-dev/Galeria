@@ -16,7 +16,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 - Selección múltiple por pulsación prolongada en Fotos y dentro de álbumes: Todos/Reciente (últimos 30 días), selección por fecha, compartir, creatividad con fotos, copiar a un álbum y eliminar.
 - Visor de vídeos con rotación real, modo inmersivo, barra de progreso fina y salto de 10 segundos en cada dirección.
 - Gestos de vídeo acumulativos de 5 segundos por toque rápido después del primero; una sola acción de rotación abajo.
-- Tipografía ligera, cortina superior y barra de acciones adaptadas al tema, fila de acciones de 70 dp más el margen de navegación e iconos vectoriales de 22 dp. En Android 12+ activa Ajustes → Eliminar sin confirmación del sistema. El visor y la selección múltiple muestran la confirmación de Galería antes de enviar a la papelera; si la escritura directa no está permitida, se utiliza la solicitud silenciosa de MediaStore. En Android 10–11 se usa el flujo nativo cuando es necesario; en Android 8–9 el borrado es definitivo.
+- Tipografía ligera, cortina superior y barra de acciones adaptadas al tema, fila de acciones de 76 dp más el margen de navegación e iconos vectoriales de 22 dp. En Android 12+ activa Ajustes → Eliminar sin confirmación del sistema. El visor y la selección múltiple muestran la confirmación de Galería antes de enviar a la papelera; si la escritura directa no está permitida, se utiliza la solicitud silenciosa de MediaStore. En Android 10–11 se usa el flujo nativo cuando es necesario; en Android 8–9 el borrado es definitivo.
 - Visor de fotos con fecha y hora, favoritos locales, papelera, ajuste y marca de agua como copia, fondo de pantalla, renombrado, detalles y acceso opcional a Google Lens si está disponible.
 - Álbumes principales y álbumes creados por el usuario; Más álbumes muestra Facebook_24, Pictures, Descargas y Otros álbumes (Facebook) si existen. Las demás carpetas siguen disponibles en Fotos.
 - Retrato y Selfies: clasificación local por nombres de archivos/carpetas; no reconoce rostros. Elementos eliminados consulta la papelera visible de MediaStore (Android 11+); Álbumes redundantes muestra álbumes creados vacíos y nombres iguales en rutas distintas, sin borrar nada.
@@ -30,7 +30,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.6 (26), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.7 (27), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -39,9 +39,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.6.apk` en `v3.6`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.7.apk` en `v3.7`.
 
-La versión 3.6 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.7 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

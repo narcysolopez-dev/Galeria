@@ -170,7 +170,7 @@ fun PhotoActions(item:Medium,settings:Preferences,visible:Boolean,more:Boolean,m
                 }
             }
         }
-        Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(70.dp).padding(horizontal=12.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(barColor).navigationBarsPadding().height(76.dp).padding(start=12.dp,end=12.dp,top=12.dp,bottom=16.dp),horizontalArrangement=Arrangement.SpaceEvenly,verticalAlignment=Alignment.CenterVertically) {
             PhotoActionButton(Modifier,busy,R.drawable.photo_share,"Compartir",tint=idleIcon,action=share)
             PhotoActionButton(Modifier,busy,if(item.video)R.drawable.video_trim else R.drawable.photo_edit,if(item.video)"Recortar vídeo" else "Editar",tint=idleIcon){openAction(if(item.video)"Recortar vídeo" else "Ajustar")}
             PhotoActionButton(Modifier,busy,R.drawable.photo_favorite,if(favored)"Quitar de favoritos" else "Favorito",if(favored)Color(0xFF2979FF) else idleIcon) {
