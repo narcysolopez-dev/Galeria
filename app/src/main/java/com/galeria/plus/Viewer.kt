@@ -32,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -116,7 +115,8 @@ import java.io.File
     val headerDark=headerBackground==Color.Black
     val headerTime=if(headerDark)Color(0xFFA0A0A5) else Color(0xFF616161)
     val latestThemeDark by rememberUpdatedState(headerDark)
-    var landscape by rememberSaveable { mutableStateOf(false) }
+    // Landscape is a temporary, explicit choice for the current playback only.
+    var landscape by remember { mutableStateOf(false) }
     // Las cortinas se ocultan en cuanto empieza el arrastre o el cierre y regresan al volver al centro.
     val hideChrome=dismissDragging || closing
     val curtains=controls && opened && !hideChrome
@@ -152,9 +152,10 @@ import java.io.File
         scope.launch { reveal.animateTo(0f,tween(200,easing=FastOutSlowInEasing));latestClose() }
     }
     fun rotate(toLandscape:Boolean) {
-        landscape=toLandscape
-        activity.requestedOrientation=if(toLandscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        activity.applySystemBars(dark=headerDark,immersive=toLandscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark)
+        val manualLandscape=toLandscape && playback && !editing
+        landscape=manualLandscape
+        activity.requestedOrientation=if(manualLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        activity.applySystemBars(dark=headerDark,immersive=manualLandscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark)
     }
     fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
     fun toggleVideoControls() {more=false;controls=!controls;resetVideoTimer()}
@@ -181,6 +182,8 @@ import java.io.File
     }
     SideEffect { activity.applySystemBars(dark=editing || headerDark,immersive=!editing && (landscape || (selected.video && !controls)),navigationDark=editing || playback || !controls || headerDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;controls=true;resetVideoTimer();if(landscape) rotate(false) }
+    // Also restore portrait if playback disappears for any reason.
+    LaunchedEffect(playback,editing) { if((!playback || editing) && landscape) rotate(false) }
     LaunchedEffect(playback,isPlaying,controls,lastInteractionTime,scrubbing) {
         if(playback && isPlaying && controls && !scrubbing) {
             delay(3000L)

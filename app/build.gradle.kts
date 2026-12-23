@@ -11,8 +11,8 @@ android {
         applicationId = "com.galeria.plus"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "3.7"
+        versionCode = 28
+        versionName = "3.8"
         ndk { abiFilters += "arm64-v8a" }
     }
     signingConfigs {

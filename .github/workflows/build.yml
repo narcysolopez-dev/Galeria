@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v3.7.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v3.7.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v3.8.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v3.8.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v3.7 >/dev/null 2>&1; then
-            gh release upload v3.7 Galeria-v3.7.apk --clobber
+          if gh release view v3.8 >/dev/null 2>&1; then
+            gh release upload v3.8 Galeria-v3.8.apk --clobber
           else
-            gh release create v3.7 Galeria-v3.7.apk --target "$GITHUB_SHA" --title "Galería 3.7" --notes "Ajuste del espaciado de los cinco botones inferiores del visor de fotos y la vista previa de vídeo, en ambos temas."
+            gh release create v3.8 Galeria-v3.8.apk --target "$GITHUB_SHA" --title "Galería 3.8" --notes "Mayor separación inferior de acciones del visor (36 dp) y orientación vertical fija, salvo pantalla horizontal del reproductor activada manualmente."
           fi
