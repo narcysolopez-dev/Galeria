@@ -5,6 +5,7 @@
 Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Compose. No tiene cuentas, publicidad, telemetría ni permiso de Internet.
 
 - Fotos y vídeos de MediaStore, búsqueda y agrupación por fecha.
+- Tres pestañas deslizables: Fotos, Álbumes y Vídeos. Vídeos muestra un contador, cuadrícula de 3 o 4 columnas o lista con nombre, fecha, tamaño y duración; conserva la preferencia de vista con DataStore y un filtro Todo/Cámara independiente. Abre el mismo visor y reproductor interno; no requiere permisos adicionales ni Internet.
 - Álbumes, filtro Cámara, orden y tamaño de cuadrícula. El selector Todo | Cámara usa tonos neutros según el tema, se oculta al avanzar hacia fotos antiguas y reaparece al retroceder o llegar al inicio.
 - Visor con zoom, desplazamiento, diapositivas y reproductor Media3 integrado. Al abrir una foto o vídeo, se expande desde su miniatura (200 ms); al deslizar hacia abajo una foto sin zoom o la vista previa de un vídeo, sigue el dedo en X e Y, reduce su escala, desvanece el fondo para mostrar la cuadrícula y oculta las cortinas. Si superas 100 dp (o lo haces con un gesto rápido) vuela hacia su miniatura; si no, regresa con un resorte.
 - Carga de miniaturas de 300 × 300, caché global de Coil (28 % del presupuesto de memoria y hasta 128 MiB en disco), reutilización de miniaturas mientras se decodifica la imagen del visor, claves estables y agrupaciones en segundo plano.
@@ -27,7 +28,7 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.2 (22), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.3 (23), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -36,9 +37,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.2.apk` en `v3.2`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.3.apk` en `v3.3`.
 
-La versión 3.2 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.3 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 

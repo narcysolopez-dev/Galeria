@@ -222,10 +222,11 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         else kotlinx.coroutines.flow.flowOf(emptyList())
     }.collectAsState(initial=emptyList())
     val loader = remember(context.applicationContext) { GalleryImages.get(context) }
-    val pages = rememberPagerState { 2 }
+    val pages = rememberPagerState { 3 }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var camera by rememberSaveable { mutableStateOf(false) }
+    var videoCamera by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     var dialog by remember { mutableStateOf<String?>(null) }
@@ -264,6 +265,12 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }
     }
     val (photos,photoCount)=photoSet
+    val videoCatalog by rememberComputedState(emptyList<Medium>() to 0,found,all,videoCamera) {
+        withContext(Dispatchers.IO) {
+            found.filter{it.video && (!videoCamera || it.camera)} to all.count{it.video}
+        }
+    }
+    val (videos,totalVideos)=videoCatalog
     val cols = settings[Pref.columns] ?: 4
     val custom = settings[Pref.albums].orEmpty()
     val catalog by rememberComputedState(AlbumCatalog(),found,custom) {
@@ -376,10 +383,10 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                     } else {
                         Row(Modifier.fillMaxWidth().height(60.dp),verticalAlignment=Alignment.CenterVertically) {
                             IconButton({ searching=!searching; if(!searching) query="" }) { Icon(if(searching) Icons.Default.Close else Icons.Default.Search,if(searching)"Cerrar búsqueda" else "Buscar") }
-                            Row(Modifier.weight(1f),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
-                                listOf("Fotos","Álbumes").forEachIndexed { i,title ->
-                                    Column(Modifier.clickable { scope.launch { pages.animateScrollToPage(i) } }.padding(horizontal=14.dp,vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                        Text(title,fontSize=17.sp,fontWeight=if(pages.currentPage==i) FontWeight.Medium else FontWeight.Normal,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
+                            Row(Modifier.weight(1f).selectableGroup(),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically) {
+                                listOf("Fotos","Álbumes","Vídeos").forEachIndexed { i,title ->
+                                    Column(Modifier.weight(1f).height(52.dp).selectable(selected=pages.currentPage==i,role=Role.Tab,onClick={scope.launch { pages.animateScrollToPage(i) }}),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                        Text(title,fontSize=16.sp,maxLines=1,overflow=TextOverflow.Ellipsis,fontWeight=if(pages.currentPage==i) FontWeight.Medium else FontWeight.Normal,color=if(pages.currentPage==i) blue else MaterialTheme.colorScheme.onBackground)
                                         Spacer(Modifier.height(5.dp))
                                         Box(Modifier.width(25.dp).height(3.dp).clip(CircleShape).background(if(pages.currentPage==i) blue else Color.Transparent))
                                     }
@@ -429,7 +436,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                         camera=camera,onCameraChange={camera=it},
                                         modifier=Modifier.align(Alignment.BottomCenter)
                                     )
-                                } else Box(Modifier.fillMaxSize()) {
+                                } else if(page==1) Box(Modifier.fillMaxSize()) {
                                     LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(start=12.dp,end=12.dp,bottom=92.dp,top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                                         items(main,key={"main:${it.name}"},contentType={"album"}) { AlbumCard(it,loader){albumOpen=it} }
                                         item(key="mine-heading",contentType="heading",span={GridItemSpan(maxLineSpan)}) { Text("Mis álbumes",fontWeight=FontWeight.Medium,fontSize=17.sp,modifier=Modifier.padding(top=12.dp)) }
@@ -453,6 +460,11 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                                         }
                                     }
                                     FloatingActionButton({albumName="";dialog="Crear un álbum"},modifier=Modifier.align(Alignment.BottomEnd).padding(20.dp),shape=CircleShape,containerColor=blue,contentColor=Color.White){Icon(Icons.Default.Add,"Crear un álbum")}
+                                } else {
+                                    VideosScreen(items=videos,totalCount=totalVideos,columns=cols,loader=loader,
+                                        camera=videoCamera,onCameraChange={videoCamera=it},listMode=settings[Pref.videoListMode]==true,
+                                        onListModeChange={update(Pref.videoListMode,it)},query=query,bounds=thumbBounds,
+                                        onLongClick={openMulti(videos,it)},onClick={open(videos,it)})
                                 }
                             }
                         }
@@ -480,7 +492,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
-@Composable private fun AnimatedPhotoFilterPill(visible:Boolean,camera:Boolean,onCameraChange:(Boolean)->Unit,modifier:Modifier=Modifier) {
+@Composable internal fun AnimatedPhotoFilterPill(visible:Boolean,camera:Boolean,onCameraChange:(Boolean)->Unit,modifier:Modifier=Modifier) {
     AnimatedVisibility(
         visible=visible,modifier=modifier,
         enter=slideInVertically(tween(180)){it}+fadeIn(tween(180)),
@@ -547,7 +559,7 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }
     }
 }
-@Composable private fun Thumbnail(item:Medium,loader:ImageLoader,modifier:Modifier=Modifier) {
+@Composable internal fun Thumbnail(item:Medium,loader:ImageLoader,modifier:Modifier=Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surface)) {
         val context=LocalContext.current
         val request=remember(context,item.id,item.modified) { GalleryImages.thumbnail(context,item) }

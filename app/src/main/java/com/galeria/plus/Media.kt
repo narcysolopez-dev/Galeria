@@ -35,13 +35,14 @@ object Pref {
     val heif = booleanPreferencesKey("heif")
     val order = booleanPreferencesKey("recientes")
     val columns = intPreferencesKey("columnas")
+    val videoListMode = booleanPreferencesKey("videos_modo_lista")
     val favorites = stringSetPreferencesKey("favoritos")
     val albums = stringSetPreferencesKey("albumes")
     // Se activa tras pedir una vez la gestión multimedia en el primer inicio.
     val managePrompted = booleanPreferencesKey("gestion_multimedia_decision_previa")
 }
 @Immutable
-data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false, val modified: Long = 0L) {
+data class Medium(val uri: Uri, val name: String, val date: Long, val bucket: String, val path: String, val video: Boolean, val duration: Long, val width: Int, val height: Int, val mime: String, val volume: String = "", val trashed: Boolean = false, val modified: Long = 0L, val sizeBytes: Long = -1L) {
     // El URI incluye el tipo de colección y evita colisiones entre fotos y vídeos.
     val id: String = uri.toString()
     val thumbnailKey: String = "thumb:$id:$modified"
@@ -83,7 +84,7 @@ suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> 
     val result = mutableListOf<Medium>()
     for(video in listOf(false,true)) {
         val collection = if(video) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        val fields = mutableListOf("_id","_display_name","datetaken","date_added","date_modified","bucket_display_name","width","height","mime_type",if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
+        val fields = mutableListOf("_id","_display_name","datetaken","date_added","date_modified",MediaStore.MediaColumns.SIZE,"bucket_display_name","width","height","mime_type",if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
         if(video) fields += "duration"
         if(Build.VERSION.SDK_INT >= 29) fields += "volume_name"
         try {
@@ -97,7 +98,7 @@ suspend fun readMedia(context: Context, trashed: Boolean = false): List<Medium> 
                 fun num(key: String) = c.getLong(indexes.getValue(key))
                 while(c.moveToNext()) {
                     val path = str(if(Build.VERSION.SDK_INT >= 29) "relative_path" else "_data")
-                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "",trashed,num("date_modified"))
+                    result += Medium(ContentUris.withAppendedId(collection,num("_id")),str("_display_name"),num("datetaken").takeIf {it > 0} ?: num("date_added")*1000,str("bucket_display_name").ifBlank {"Otros"},path,video,if(video) num("duration") else 0,num("width").toInt(),num("height").toInt(),str("mime_type"),if(Build.VERSION.SDK_INT >= 29) str("volume_name") else "",trashed,num("date_modified"),if(c.isNull(indexes.getValue(MediaStore.MediaColumns.SIZE))) -1L else num(MediaStore.MediaColumns.SIZE))
                 }
             }
         } catch(_: SecurityException) { /* acceso parcial o revocado */ }
