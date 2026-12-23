@@ -13,7 +13,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -50,9 +58,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.Role
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
@@ -392,12 +402,34 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
                             }
                             HorizontalPager(pages,modifier=Modifier.weight(1f)) { page ->
                                 if(page==0) Box(Modifier.fillMaxSize()) {
+                                    val gridState=rememberLazyGridState()
+                                    var showFilter by remember { mutableStateOf(true) }
+                                    LaunchedEffect(gridState,camera,query) {
+                                        showFilter=true
+                                        var previousIndex=gridState.firstVisibleItemIndex
+                                        var previousOffset=gridState.firstVisibleItemScrollOffset
+                                        snapshotFlow {
+                                            Triple(gridState.firstVisibleItemIndex,gridState.firstVisibleItemScrollOffset,gridState.canScrollBackward)
+                                        }.collect { (index,offset,canGoBack) ->
+                                            // Comparar primero el índice: el offset vuelve a cero al cambiar de fila.
+                                            if(!canGoBack || (index==0 && offset==0)) showFilter=true
+                                            else if(index!=previousIndex) showFilter=index<previousIndex
+                                            else if(offset!=previousOffset) showFilter=offset<previousOffset
+                                            previousIndex=index
+                                            previousOffset=offset
+                                        }
+                                    }
                                     Column {
                                         Text("${photoCount} fotos y ${photos.size-photoCount} vídeos",modifier=Modifier.align(Alignment.CenterHorizontally).padding(10.dp),color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp)
-                                        PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},bounds=thumbBounds,onClick={open(photos,it)})
+                                        PhotoGrid(photos,cols,loader,bottom=86,onLongClick={openMulti(photos,it)},bounds=thumbBounds,gridState=gridState,onClick={open(photos,it)})
                                     }
-                                    Row(Modifier.align(Alignment.BottomCenter).padding(bottom=18.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface.copy(alpha=.94f)).padding(5.dp),verticalAlignment=Alignment.CenterVertically) {
-                                        listOf("Todo","Cámara").forEachIndexed { i,label -> Box(Modifier.clip(CircleShape).background(if(camera==(i==1)) blue else Color.Transparent).clickable { camera=i==1 }.padding(horizontal=25.dp,vertical=10.dp)) { Text(label,color=if(camera==(i==1))Color.White else MaterialTheme.colorScheme.onSurface,fontWeight=FontWeight.Medium) } }
+                                    AnimatedVisibility(
+                                        visible=showFilter || !gridState.canScrollBackward || photos.isEmpty(),
+                                        modifier=Modifier.align(Alignment.BottomCenter),
+                                        enter=slideInVertically(tween(180)){it}+fadeIn(tween(180)),
+                                        exit=slideOutVertically(tween(180)){it}+fadeOut(tween(180))
+                                    ) {
+                                        PhotoFilterPill(camera,onCameraChange={camera=it},modifier=Modifier.navigationBarsPadding().padding(bottom=16.dp))
                                     }
                                 } else Box(Modifier.fillMaxSize()) {
                                     LazyVerticalGrid(GridCells.Fixed(3),contentPadding=PaddingValues(start=12.dp,end=12.dp,bottom=92.dp,top=8.dp),horizontalArrangement=Arrangement.spacedBy(10.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
@@ -450,10 +482,34 @@ private data class AlbumCatalog(val main:List<Album> = emptyList(),val mine:List
         }},confirmButton={TextButton({dialog=null}){Text("Listo")}})
     }
 }
-@Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,bounds:ThumbBounds?=null,onClick:(Medium)->Unit) {
+@Composable private fun PhotoFilterPill(camera:Boolean,onCameraChange:(Boolean)->Unit,modifier:Modifier=Modifier) {
+    val dark=MaterialTheme.colorScheme.background==Color.Black
+    val shape=RoundedCornerShape(50)
+    Row(
+        modifier.width(208.dp).height(48.dp).clip(shape)
+            .background(if(dark)Color(0xE61C1C1E) else Color(0xE6F2F2F2))
+            .padding(4.dp).selectableGroup(),
+        verticalAlignment=Alignment.CenterVertically
+    ) {
+        listOf("Todo","Cámara").forEachIndexed { i,label ->
+            val selected=camera==(i==1)
+            Box(
+                Modifier.weight(1f).fillMaxHeight().clip(shape)
+                    .background(if(!selected)Color.Transparent else if(dark)Color(0xFF3A3A3C) else Color(0xFFE0E0E0))
+                    .selectable(selected=selected,role=Role.Tab,onClick={onCameraChange(i==1)}),
+                contentAlignment=Alignment.Center
+            ) {
+                Text(label,fontSize=14.sp,fontWeight=if(selected)FontWeight.Medium else FontWeight.Normal,
+                    color=if(dark) {if(selected)Color.White else Color(0xFFD1D1D6)} else {if(selected)Color.Black else Color(0xFF616161)})
+            }
+        }
+    }
+}
+
+@Composable internal fun PhotoGrid(items: List<Medium>,cols:Int,loader:ImageLoader,bottom:Int=12,selected:Set<android.net.Uri> = emptySet(),selecting:Boolean=false,emptyMessage:String="No hay elementos",modifier:Modifier=Modifier,onLongClick:((Medium)->Unit)?=null,onDayToggle:((List<Medium>)->Unit)?=null,bounds:ThumbBounds?=null,gridState:LazyGridState=rememberLazyGridState(),onClick:(Medium)->Unit) {
     val grouped by rememberComputedState(emptyMap<java.time.LocalDate,List<Medium>>(),items) { withContext(Dispatchers.IO){items.groupBy{it.day}} }
     if(items.isEmpty()) Box(modifier.fillMaxSize()) { EmptyAlbumMessage(emptyMessage) }
-    else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
+    else LazyVerticalGrid(GridCells.Fixed(cols),modifier=modifier,state=gridState,contentPadding=PaddingValues(bottom=bottom.dp),horizontalArrangement=Arrangement.spacedBy(2.dp),verticalArrangement=Arrangement.spacedBy(2.dp)) {
         grouped.forEach { (day,media) ->
             item(key="day:$day",contentType="day-header",span={GridItemSpan(maxLineSpan)}) {
                 Row(Modifier.fillMaxWidth().padding(start=12.dp,end=12.dp,top=12.dp,bottom=8.dp),verticalAlignment=Alignment.CenterVertically) {
