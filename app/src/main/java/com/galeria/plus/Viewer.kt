@@ -115,7 +115,7 @@ import java.io.File
     val headerDark=headerBackground==Color.Black
     val headerTime=if(headerDark)Color(0xFFA0A0A5) else Color(0xFF616161)
     val latestThemeDark by rememberUpdatedState(headerDark)
-    // Landscape is a temporary, explicit choice for the current playback only.
+    // Manual landscape is temporary; normal orientation follows Android's user preference.
     var landscape by remember { mutableStateOf(false) }
     // Las cortinas se ocultan en cuanto empieza el arrastre o el cierre y regresan al volver al centro.
     val hideChrome=dismissDragging || closing
@@ -154,7 +154,7 @@ import java.io.File
     fun rotate(toLandscape:Boolean) {
         val manualLandscape=toLandscape && playback && !editing
         landscape=manualLandscape
-        activity.requestedOrientation=if(manualLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        activity.requestedOrientation=if(manualLandscape) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_USER
         activity.applySystemBars(dark=headerDark,immersive=manualLandscape || (selected.video && !controls),navigationDark=playback || !controls || headerDark)
     }
     fun resetVideoTimer() {lastInteractionTime=SystemClock.elapsedRealtime()}
@@ -175,14 +175,14 @@ import java.io.File
     DisposableEffect(activity) {
         activity.updateViewerVisibility(true)
         onDispose {
-            activity.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            activity.requestedOrientation=ActivityInfo.SCREEN_ORIENTATION_USER
             activity.updateViewerVisibility(false)
             activity.applySystemBars(dark=latestThemeDark,immersive=false)
         }
     }
     SideEffect { activity.applySystemBars(dark=editing || headerDark,immersive=!editing && (landscape || (selected.video && !controls)),navigationDark=editing || playback || !controls || headerDark) }
     LaunchedEffect(pager.currentPage) { zoomed=false;more=false;playingUri=null;resumePosition=0L;isPlaying=false;scrubbing=false;controls=true;resetVideoTimer();if(landscape) rotate(false) }
-    // Also restore portrait if playback disappears for any reason.
+    // Restore the user's orientation setting if playback disappears for any reason.
     LaunchedEffect(playback,editing) { if((!playback || editing) && landscape) rotate(false) }
     LaunchedEffect(playback,isPlaying,controls,lastInteractionTime,scrubbing) {
         if(playback && isPlaying && controls && !scrubbing) {
@@ -439,7 +439,7 @@ import java.io.File
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("${durationLabel(position)} / ${durationLabel(duration)}",color=Color.White,fontSize=13.sp)
                 Spacer(Modifier.weight(1f))
-                IconButton(onClick={interactWithControl();rotate()}){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a vertical" else "Pantalla horizontal",tint=Color.White)}
+                IconButton(onClick={interactWithControl();rotate()}){Icon(if(landscape)Icons.Default.FullscreenExit else Icons.Default.Fullscreen,if(landscape)"Volver a rotación del sistema" else "Pantalla horizontal",tint=Color.White)}
             }
           }
         }

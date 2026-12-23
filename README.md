@@ -28,11 +28,11 @@ Galería Android de uso local, en español, desarrollada con Kotlin y Jetpack Co
 
 - Editor de vídeo local desde las tijeras del visor: recorte con fotogramas, rotación, 23 filtros, títulos personalizados y estilos, música propia o tres bucles instrumentales generados localmente, silencio del audio original y ocho proporciones. Media3 aplica los efectos en la vista previa y exporta una copia MP4 a Movies/Galería. La exportación depende de los códecs y recursos disponibles en el dispositivo.
 
-- Orientación vertical fija en la aplicación; el reproductor permite horizontal fijo exclusivamente mediante su botón de pantalla completa y vuelve a vertical al regresar o salir.
+- Orientación según la preferencia del sistema (automática si está activada); el botón del reproductor permite horizontal fijo y restaura la rotación del sistema al desactivarlo o salir. Los iconos vectoriales XML con trazos usan un grosor de 2.2 sobre viewport de 24, con extremos y uniones redondeados.
 
 ## Compilar
 
-JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.8 (28), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
+JDK 17, Gradle 8.9, Android SDK 35. Android 8.0 o superior. Versión 3.9 (29), paquete `com.galeria.plus`. Configuración ABI arm64-v8a (si las dependencias no contienen código nativo, Android puede tratar el APK como independiente de la ABI).
 
 ```sh
 gradle :app:assembleDebug
@@ -41,9 +41,9 @@ gradle :app:assembleRelease
 
 ## Publicación y firma
 
-El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.8.apk` en `v3.8`.
+El workflow compila y verifica la versión release con R8 y reducción de recursos, y publica únicamente en GitHub Releases: `Galeria-v3.9.apk` en `v3.9`.
 
-La versión 3.8 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
+La versión 3.9 puede publicarse con una clave temporal generada en el runner. El APK queda firmado e instalable. Una futura publicación con otra clave no podrá actualizarlo directamente; será necesario desinstalar la versión anterior.
 
 Para utilizar una firma de producción fija opcional, configurar los secretos del repositorio (Settings → Secrets and variables → Actions):
 
