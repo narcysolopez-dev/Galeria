@@ -2,10 +2,10 @@ package com.galeria.plus
 
 import kotlin.math.*
 
-internal enum class EditTool(val label:String,val glyph:String) {
-    BEAUTY("Modo belleza","✧"), CROP("Cortar","⌗"), FILTER("Filtro","◉"), ADJUST("Ajustar","☷"),
-    SKY("Cielo","☁"), ERASE("Borrar","▱"), STICKER("Calcomanía","☆"), DRAW("Garabato","✎"),
-    TEXT("Texto","T"), FRAME("Marco","□"), MOSAIC("Mosaico","▦")
+internal enum class EditTool(val label:String) {
+    BEAUTY("Modo belleza"), CROP("Cortar"), FILTER("Filtro"), ADJUST("Ajustar"),
+    SKY("Cielo"), ERASE("Borrar"), STICKER("Calcomanía"), DRAW("Garabato"),
+    TEXT("Texto"), FRAME("Marco"), MOSAIC("Mosaico")
 }
 internal data class EditPoint(val x:Float,val y:Float)
 internal data class EditStroke(val points:List<EditPoint>,val color:Int,val width:Float,val shape:Int=0,val pattern:Int=0)
