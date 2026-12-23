@@ -59,14 +59,14 @@ jobs:
           fi
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v2.6.apk "$RUNNER_TEMP/galeria-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs Galeria-v2.6.apk
+          "$tools/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out Galeria-v2.7.apk "$RUNNER_TEMP/galeria-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs Galeria-v2.7.apk
       - name: Publicar exclusivamente en GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v2.6 >/dev/null 2>&1; then
-            gh release upload v2.6 Galeria-v2.6.apk --clobber
+          if gh release view v2.7 >/dev/null 2>&1; then
+            gh release upload v2.7 Galeria-v2.7.apk --clobber
           else
-            gh release create v2.6 Galeria-v2.6.apk --target "$GITHUB_SHA" --title "Galería 2.6" --notes "Diálogo previo opcional para gestionar multimedia y pantalla encendida únicamente durante la reproducción de vídeo."
+            gh release create v2.7 Galeria-v2.7.apk --target "$GITHUB_SHA" --title "Galería 2.7" --notes "Ajuste visual del diálogo opcional de gestión multimedia: tarjeta gris, icono coral y botones rosa claro. El permiso inicial sigue siendo nativo de Android."
           fi
